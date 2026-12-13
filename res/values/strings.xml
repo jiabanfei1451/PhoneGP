@@ -1,0 +1,27 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="app_name">手机看电脑</string>
+    <string name="app_slogan">USB 直连 · 零网络 · 原生触控</string>
+    <string name="audio_hint">电脑声音实时传到手机</string>
+    <string name="badge_off">未连接</string>
+    <string name="badge_ok">可投屏</string>
+    <string name="connecting">正在连接电脑…</string>
+    <string name="footer">需要 USB 调试授权 · 电脑端运行 PhoneGP.exe</string>
+    <string name="quality_balance">均衡</string>
+    <string name="quality_hd">高清</string>
+    <string name="quality_smooth">流畅</string>
+    <string name="row_audio">传输声音</string>
+    <string name="row_fps">帧率</string>
+    <string name="row_quality">画质</string>
+    <string name="row_resolution">分辨率</string>
+    <string name="row_server">服务器</string>
+    <string name="row_touch">触摸操控</string>
+    <string name="sec_conn">连接</string>
+    <string name="sec_display">显示</string>
+    <string name="start">开始投屏</string>
+    <string name="status_ok">电脑已就绪</string>
+    <string name="status_ok_sub">1920 × 1080 · 逐帧直传</string>
+    <string name="status_wait">正在搜索电脑…</string>
+    <string name="status_wait_sub">确保电脑已运行 PhoneGP.exe 并插好数据线</string>
+    <string name="touch_hint">把手机当 Windows 触摸屏</string>
+</resources>

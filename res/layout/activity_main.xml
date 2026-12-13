@@ -1,0 +1,69 @@
+<?xml version="1.0" encoding="utf-8"?>
+<ScrollView android:id="@id/scroll" android:background="@drawable/bg_root" android:scrollbars="none" android:layout_width="fill_parent" android:layout_height="fill_parent" android:fillViewport="true"
+  xmlns:android="http://schemas.android.com/apk/res/android">
+    <LinearLayout android:orientation="vertical" android:paddingTop="18.0dip" android:paddingBottom="26.0dip" android:layout_width="fill_parent" android:layout_height="wrap_content" android:paddingStart="22.0dip" android:paddingEnd="22.0dip">
+        <LinearLayout android:gravity="center_vertical" android:orientation="horizontal" android:layout_width="fill_parent" android:layout_height="wrap_content">
+            <ImageView android:background="@drawable/bg_logo" android:padding="15.0dip" android:layout_width="58.0dip" android:layout_height="58.0dip" android:src="@drawable/ic_logo" android:contentDescription="@string/app_name" />
+            <LinearLayout android:orientation="vertical" android:layout_width="0.0dip" android:layout_height="wrap_content" android:layout_weight="1.0" android:layout_marginStart="14.0dip">
+                <TextView android:textSize="25.0sp" android:textStyle="bold" android:textColor="@color/text" android:layout_width="wrap_content" android:layout_height="wrap_content" android:text="@string/app_name" android:letterSpacing="0.01" />
+                <TextView android:textSize="12.5sp" android:textColor="@color/dim" android:layout_width="wrap_content" android:layout_height="wrap_content" android:layout_marginTop="3.0dip" android:text="@string/app_slogan" />
+            </LinearLayout>
+        </LinearLayout>
+        <LinearLayout android:gravity="center_vertical" android:orientation="horizontal" android:background="@drawable/bg_card" android:padding="17.0dip" android:layout_width="fill_parent" android:layout_height="wrap_content" android:layout_marginTop="22.0dip">
+            <View android:id="@id/dot" android:background="@drawable/dot_off" android:layout_width="10.0dip" android:layout_height="10.0dip" />
+            <LinearLayout android:orientation="vertical" android:layout_width="0.0dip" android:layout_height="wrap_content" android:layout_weight="1.0" android:layout_marginStart="12.0dip">
+                <TextView android:textSize="15.0sp" android:textStyle="bold" android:textColor="@color/text" android:id="@id/statusTitle" android:layout_width="wrap_content" android:layout_height="wrap_content" android:text="@string/status_wait" />
+                <TextView android:textSize="12.0sp" android:textColor="@color/dim" android:id="@id/statusSub" android:layout_width="wrap_content" android:layout_height="wrap_content" android:layout_marginTop="3.0dip" android:text="@string/status_wait_sub" />
+            </LinearLayout>
+            <TextView android:textSize="11.5sp" android:textColor="@color/dim" android:id="@id/statusBadge" android:background="@drawable/bg_pill" android:paddingTop="5.0dip" android:paddingBottom="5.0dip" android:layout_width="wrap_content" android:layout_height="wrap_content" android:text="@string/badge_off" android:paddingStart="11.0dip" android:paddingEnd="11.0dip" />
+        </LinearLayout>
+        <TextView android:layout_width="wrap_content" android:layout_height="wrap_content" android:layout_marginTop="24.0dip" android:layout_marginBottom="9.0dip" android:text="@string/sec_conn" style="@style/Sec" />
+        <LinearLayout android:orientation="vertical" android:background="@drawable/bg_card" android:paddingTop="4.0dip" android:paddingBottom="4.0dip" android:layout_width="fill_parent" android:layout_height="wrap_content">
+            <LinearLayout android:gravity="center_vertical" android:orientation="horizontal" android:layout_width="fill_parent" android:layout_height="52.0dip" android:paddingStart="17.0dip" android:paddingEnd="17.0dip">
+                <TextView android:textSize="15.0sp" android:textColor="@color/text" android:layout_width="0.0dip" android:layout_height="wrap_content" android:text="@string/row_server" android:layout_weight="1.0" />
+                <EditText android:textSize="14.5sp" android:textColor="@color/text" android:textColorHint="@color/off" android:gravity="end|center" android:id="@id/hostInput" android:background="@null" android:layout_width="wrap_content" android:layout_height="fill_parent" android:minWidth="110.0dip" android:text="127.0.0.1" android:maxLength="40" android:inputType="text" android:paddingEnd="2.0dip" />
+                <TextView android:textSize="14.5sp" android:textColor="@color/dim" android:layout_width="wrap_content" android:layout_height="wrap_content" android:text=":" android:layout_marginStart="2.0dip" />
+                <EditText android:textSize="14.5sp" android:textColor="@color/text" android:textColorHint="@color/off" android:gravity="end|center" android:id="@id/portInput" android:background="@null" android:layout_width="58.0dip" android:layout_height="fill_parent" android:text="9000" android:maxLength="5" android:inputType="number" />
+            </LinearLayout>
+            <View android:background="@color/line" android:layout_width="fill_parent" android:layout_height="1.0dip" android:layout_marginStart="17.0dip" />
+            <LinearLayout android:gravity="center_vertical" android:orientation="horizontal" android:layout_width="fill_parent" android:layout_height="52.0dip" android:paddingStart="17.0dip" android:paddingEnd="17.0dip">
+                <TextView android:textSize="15.0sp" android:textColor="@color/text" android:layout_width="0.0dip" android:layout_height="wrap_content" android:text="@string/row_resolution" android:layout_weight="1.0" />
+                <TextView android:textSize="14.0sp" android:textColor="@color/dim" android:id="@id/resValue" android:layout_width="wrap_content" android:layout_height="wrap_content" android:text="1920 × 1080 · 60Hz" />
+            </LinearLayout>
+        </LinearLayout>
+        <TextView android:layout_width="wrap_content" android:layout_height="wrap_content" android:layout_marginTop="22.0dip" android:layout_marginBottom="9.0dip" android:text="@string/sec_display" style="@style/Sec" />
+        <LinearLayout android:orientation="vertical" android:background="@drawable/bg_card" android:paddingTop="4.0dip" android:paddingBottom="4.0dip" android:layout_width="fill_parent" android:layout_height="wrap_content">
+            <LinearLayout android:gravity="center_vertical" android:orientation="horizontal" android:layout_width="fill_parent" android:layout_height="60.0dip" android:paddingStart="17.0dip" android:paddingEnd="17.0dip">
+                <TextView android:textSize="15.0sp" android:textColor="@color/text" android:layout_width="0.0dip" android:layout_height="wrap_content" android:text="@string/row_fps" android:layout_weight="1.0" />
+                <TextView android:id="@id/fps30" android:text="30" style="@style/Chip" />
+                <TextView android:id="@id/fps60" android:text="60" style="@style/Chip" />
+                <TextView android:id="@id/fps90" android:text="90" style="@style/Chip" />
+            </LinearLayout>
+            <View android:background="@color/line" android:layout_width="fill_parent" android:layout_height="1.0dip" android:layout_marginStart="17.0dip" />
+            <LinearLayout android:gravity="center_vertical" android:orientation="horizontal" android:layout_width="fill_parent" android:layout_height="60.0dip" android:paddingStart="17.0dip" android:paddingEnd="17.0dip">
+                <TextView android:textSize="15.0sp" android:textColor="@color/text" android:layout_width="0.0dip" android:layout_height="wrap_content" android:text="@string/row_quality" android:layout_weight="1.0" />
+                <TextView android:id="@id/qSmooth" android:text="@string/quality_smooth" style="@style/Chip" />
+                <TextView android:id="@id/qBalance" android:text="@string/quality_balance" style="@style/Chip" />
+                <TextView android:id="@id/qHd" android:text="@string/quality_hd" style="@style/Chip" />
+            </LinearLayout>
+            <View android:background="@color/line" android:layout_width="fill_parent" android:layout_height="1.0dip" android:layout_marginStart="17.0dip" />
+            <LinearLayout android:gravity="center_vertical" android:orientation="horizontal" android:layout_width="fill_parent" android:layout_height="66.0dip" android:paddingStart="17.0dip" android:paddingEnd="13.0dip">
+                <LinearLayout android:orientation="vertical" android:layout_width="0.0dip" android:layout_height="wrap_content" android:layout_weight="1.0">
+                    <TextView android:textSize="15.0sp" android:textColor="@color/text" android:layout_width="wrap_content" android:layout_height="wrap_content" android:text="@string/row_audio" />
+                    <TextView android:textSize="11.5sp" android:textColor="@color/dim" android:layout_width="wrap_content" android:layout_height="wrap_content" android:layout_marginTop="2.0dip" android:text="@string/audio_hint" />
+                </LinearLayout>
+                <Switch android:id="@id/audioSwitch" android:layout_width="wrap_content" android:layout_height="wrap_content" android:checked="true" android:showText="false" />
+            </LinearLayout>
+            <View android:background="@color/line" android:layout_width="fill_parent" android:layout_height="1.0dip" android:layout_marginStart="17.0dip" />
+            <LinearLayout android:gravity="center_vertical" android:orientation="horizontal" android:layout_width="fill_parent" android:layout_height="66.0dip" android:paddingStart="17.0dip" android:paddingEnd="13.0dip">
+                <LinearLayout android:orientation="vertical" android:layout_width="0.0dip" android:layout_height="wrap_content" android:layout_weight="1.0">
+                    <TextView android:textSize="15.0sp" android:textColor="@color/text" android:layout_width="wrap_content" android:layout_height="wrap_content" android:text="@string/row_touch" />
+                    <TextView android:textSize="11.5sp" android:textColor="@color/dim" android:layout_width="wrap_content" android:layout_height="wrap_content" android:layout_marginTop="2.0dip" android:text="@string/touch_hint" />
+                </LinearLayout>
+                <Switch android:id="@id/touchSwitch" android:layout_width="wrap_content" android:layout_height="wrap_content" android:checked="true" android:showText="false" />
+            </LinearLayout>
+        </LinearLayout>
+        <TextView android:textSize="17.0sp" android:textStyle="bold" android:textColor="@color/white" android:gravity="center" android:id="@id/startBtn" android:background="@drawable/bg_primary" android:layout_width="fill_parent" android:layout_height="58.0dip" android:layout_marginTop="26.0dip" android:text="@string/start" android:letterSpacing="0.04" />
+        <TextView android:textSize="11.5sp" android:textColor="@color/off" android:gravity="center" android:id="@id/footer" android:layout_width="fill_parent" android:layout_height="wrap_content" android:layout_marginTop="14.0dip" android:text="@string/footer" android:lineSpacingExtra="3.0dip" />
+    </LinearLayout>
+</ScrollView>

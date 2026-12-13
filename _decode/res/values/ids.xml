@@ -1,0 +1,36 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <item type="id" name="audioSwitch" />
+    <item type="id" name="bottomBar" />
+    <item type="id" name="btnBack" />
+    <item type="id" name="btnClose" />
+    <item type="id" name="btnKeyboard" />
+    <item type="id" name="btnSound" />
+    <item type="id" name="btnStats" />
+    <item type="id" name="btnTouch" />
+    <item type="id" name="connectText" />
+    <item type="id" name="connectingOverlay" />
+    <item type="id" name="dot" />
+    <item type="id" name="footer" />
+    <item type="id" name="fps30" />
+    <item type="id" name="fps60" />
+    <item type="id" name="fps90" />
+    <item type="id" name="handle" />
+    <item type="id" name="hostInput" />
+    <item type="id" name="keyboardPanel" />
+    <item type="id" name="portInput" />
+    <item type="id" name="qBalance" />
+    <item type="id" name="qHd" />
+    <item type="id" name="qSmooth" />
+    <item type="id" name="resValue" />
+    <item type="id" name="root" />
+    <item type="id" name="scroll" />
+    <item type="id" name="startBtn" />
+    <item type="id" name="stats" />
+    <item type="id" name="statusBadge" />
+    <item type="id" name="statusSub" />
+    <item type="id" name="statusTitle" />
+    <item type="id" name="surface" />
+    <item type="id" name="topBar" />
+    <item type="id" name="touchSwitch" />
+</resources>

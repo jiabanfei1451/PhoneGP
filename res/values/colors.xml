@@ -1,0 +1,19 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <color name="accent">#ff4f8dff</color>
+    <color name="accent_deep">#ff2e63d8</color>
+    <color name="accent_soft">#ff1b2a45</color>
+    <color name="bg">#ff0a0c11</color>
+    <color name="bg_bottom">#ff131c2a</color>
+    <color name="bg_top">#ff0b0f16</color>
+    <color name="card">#ff151a24</color>
+    <color name="card_line">#14ffffff</color>
+    <color name="dim">#ff8b97aa</color>
+    <color name="ic_bg">#ff0e1622</color>
+    <color name="line">#10ffffff</color>
+    <color name="off">#ff4a5464</color>
+    <color name="ok">#ff34d399</color>
+    <color name="scrim">#b3000000</color>
+    <color name="text">#ffeef2f8</color>
+    <color name="white">#ffffffff</color>
+</resources>

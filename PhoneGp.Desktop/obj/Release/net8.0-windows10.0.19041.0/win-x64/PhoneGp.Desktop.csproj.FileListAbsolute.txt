@@ -82,3 +82,4 @@ D:\PhoneGP\desktop\PhoneGp.Desktop\obj\Release\net8.0-windows10.0.19041.0\win-x6
 D:\PhoneGP\desktop\PhoneGp.Desktop\obj\Release\net8.0-windows10.0.19041.0\win-x64\qualifiers.txt
 D:\PhoneGP\desktop\PhoneGp.Desktop\obj\Release\net8.0-windows10.0.19041.0\win-x64\qualifiers.txt.intermediate
 D:\PhoneGP\desktop\PhoneGp.Desktop\obj\Release\net8.0-windows10.0.19041.0\win-x64\MultipleQualifiersPerDimensionFound.txt
+D:\PhoneGP\desktop\PhoneGp.Desktop\obj\Release\net8.0-windows10.0.19041.0\win-x64\PhoneGp.Desktop.sourcelink.json

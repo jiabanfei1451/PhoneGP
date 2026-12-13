@@ -9,3 +9,4 @@ D:\PhoneGP\desktop\PhoneGp.Core\obj\Release\net8.0-windows10.0.19041.0\PhoneGp.C
 D:\PhoneGP\desktop\PhoneGp.Core\obj\Release\net8.0-windows10.0.19041.0\refint\PhoneGp.Core.dll
 D:\PhoneGP\desktop\PhoneGp.Core\obj\Release\net8.0-windows10.0.19041.0\PhoneGp.Core.pdb
 D:\PhoneGP\desktop\PhoneGp.Core\obj\Release\net8.0-windows10.0.19041.0\ref\PhoneGp.Core.dll
+D:\PhoneGP\desktop\PhoneGp.Core\obj\Release\net8.0-windows10.0.19041.0\PhoneGp.Core.sourcelink.json

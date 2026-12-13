@@ -1,0 +1,11 @@
+D:\PhoneGP\desktop\PhoneGp.Core\obj\Release\net8.0-windows10.0.19041.0\win-x64\PhoneGp.Core.GeneratedMSBuildEditorConfig.editorconfig
+D:\PhoneGP\desktop\PhoneGp.Core\obj\Release\net8.0-windows10.0.19041.0\win-x64\PhoneGp.Core.AssemblyInfoInputs.cache
+D:\PhoneGP\desktop\PhoneGp.Core\obj\Release\net8.0-windows10.0.19041.0\win-x64\PhoneGp.Core.AssemblyInfo.cs
+D:\PhoneGP\desktop\PhoneGp.Core\obj\Release\net8.0-windows10.0.19041.0\win-x64\PhoneGp.Core.csproj.CoreCompileInputs.cache
+D:\PhoneGP\desktop\PhoneGp.Core\bin\Release\net8.0-windows10.0.19041.0\win-x64\PhoneGp.Core.deps.json
+D:\PhoneGP\desktop\PhoneGp.Core\bin\Release\net8.0-windows10.0.19041.0\win-x64\PhoneGp.Core.dll
+D:\PhoneGP\desktop\PhoneGp.Core\bin\Release\net8.0-windows10.0.19041.0\win-x64\PhoneGp.Core.pdb
+D:\PhoneGP\desktop\PhoneGp.Core\obj\Release\net8.0-windows10.0.19041.0\win-x64\PhoneGp.Core.dll
+D:\PhoneGP\desktop\PhoneGp.Core\obj\Release\net8.0-windows10.0.19041.0\win-x64\refint\PhoneGp.Core.dll
+D:\PhoneGP\desktop\PhoneGp.Core\obj\Release\net8.0-windows10.0.19041.0\win-x64\PhoneGp.Core.pdb
+D:\PhoneGP\desktop\PhoneGp.Core\obj\Release\net8.0-windows10.0.19041.0\win-x64\ref\PhoneGp.Core.dll

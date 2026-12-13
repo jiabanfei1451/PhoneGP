@@ -1,0 +1,4 @@
+D:\PhoneGP\desktop\PhoneGp.Core\obj\Release\net8.0-windows\PhoneGp.Core.GeneratedMSBuildEditorConfig.editorconfig
+D:\PhoneGP\desktop\PhoneGp.Core\obj\Release\net8.0-windows\PhoneGp.Core.AssemblyInfoInputs.cache
+D:\PhoneGP\desktop\PhoneGp.Core\obj\Release\net8.0-windows\PhoneGp.Core.AssemblyInfo.cs
+D:\PhoneGP\desktop\PhoneGp.Core\obj\Release\net8.0-windows\PhoneGp.Core.csproj.CoreCompileInputs.cache

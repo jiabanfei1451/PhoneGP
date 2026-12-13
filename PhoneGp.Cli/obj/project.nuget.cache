@@ -1,0 +1,10 @@
+{
+  "version": 2,
+  "dgSpecHash": "XZlClMMY8OY=",
+  "success": true,
+  "projectFilePath": "D:\\PhoneGP\\desktop\\PhoneGp.Cli\\PhoneGp.Cli.csproj",
+  "expectedPackageFiles": [
+    "C:\\Users\\Administrator\\.nuget\\packages\\microsoft.windows.sdk.net.ref\\10.0.19041.57\\microsoft.windows.sdk.net.ref.10.0.19041.57.nupkg.sha512"
+  ],
+  "logs": []
+}

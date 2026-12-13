@@ -65,6 +65,7 @@ public final class AudioPlayer implements Runnable {
     private volatile int maxGap;
     private volatile long silenceMs;
     private volatile int bufSize;
+    private volatile int queueMs;
 
     public AudioPlayer(String host, int port, boolean raw) {
         this.host = host;
@@ -132,10 +133,11 @@ public final class AudioPlayer implements Runnable {
                 o.flush();
                 String ack = readLine(s.getInputStream(), 48);
                 String[] p = ack.split(" ");
-                if (p.length >= 3 && "PGA".equals(p[0])) {
-                    int r = Integer.parseInt(p[1].trim());
-                    int k = p.length >= 4 ? Integer.parseInt(p[3].trim()) : 0;
-                    if (r >= 8000 && r <= 192000) return new String[] { p[1], String.valueOf(r), String.valueOf(k) };
+                if (p.length >= 4 && "PGA".equals(p[0])) {
+                    String m = p[1].trim();
+                    int r = Integer.parseInt(p[2].trim());
+                    int k = Integer.parseInt(p[3].trim());
+                    if (r >= 8000 && r <= 192000) return new String[] { m, String.valueOf(r), String.valueOf(k) };
                 }
             } catch (Exception e) {
                 if (i % 8 == 0) Log.w(TAG, "audio probe: " + e);
@@ -178,7 +180,7 @@ public final class AudioPlayer implements Runnable {
                 int buf = rate * 2 * 2 * 80 / 1000;   // 80ms s16
                 track = new AudioTrack.Builder()
                         .setAudioAttributes(new AudioAttributes.Builder()
-                                .setUsage(AudioAttributes.USAGE_MEDIA)
+                                .setUsage(AudioAttributes.USAGE_GAME)
                                 .setContentType(AudioAttributes.CONTENT_TYPE_MOVIE)
                                 .build())
                         .setAudioFormat(new AudioFormat.Builder()
@@ -188,6 +190,7 @@ public final class AudioPlayer implements Runnable {
                                 .build())
                         .setBufferSizeInBytes(buf)
                         .setTransferMode(AudioTrack.MODE_STREAM)
+                        .setPerformanceMode(AudioTrack.PERFORMANCE_MODE_LOW_LATENCY)
                         .build();
                 track.play();
                 bufSize = buf;
@@ -201,20 +204,22 @@ public final class AudioPlayer implements Runnable {
         }
         if (!aac) {
             int min = AudioTrack.getMinBufferSize(rate,
-                    AudioFormat.CHANNEL_OUT_STEREO, AudioFormat.ENCODING_PCM_FLOAT);
-            if (min <= 0) min = rate * 8 / 10;
+                    AudioFormat.CHANNEL_OUT_STEREO, AudioFormat.ENCODING_PCM_16BIT);
+            if (min <= 0) min = rate * 4 / 10;
             AudioTrack.Builder b = new AudioTrack.Builder()
                     .setAudioAttributes(new AudioAttributes.Builder()
-                            .setUsage(AudioAttributes.USAGE_MEDIA)
+                            .setUsage(AudioAttributes.USAGE_GAME)
                             .setContentType(AudioAttributes.CONTENT_TYPE_MOVIE)
                             .build())
                     .setAudioFormat(new AudioFormat.Builder()
-                            .setEncoding(AudioFormat.ENCODING_PCM_FLOAT)
+                            .setEncoding(AudioFormat.ENCODING_PCM_16BIT)
                             .setSampleRate(rate)
                             .setChannelMask(AudioFormat.CHANNEL_OUT_STEREO)
                             .build())
-                    .setTransferMode(AudioTrack.MODE_STREAM);
-            int[] trySizes = new int[] { rate * 32 / 100, rate * 64 / 100, min };
+                    .setTransferMode(AudioTrack.MODE_STREAM)
+                    .setPerformanceMode(AudioTrack.PERFORMANCE_MODE_LOW_LATENCY);
+            // 16bit 走 fast track；USB 上 30ms 仍偶发 underrun，40ms 起步更稳
+            int[] trySizes = new int[] { rate * 4 * 40 / 1000, rate * 4 * 50 / 1000, rate * 4 * 60 / 1000, min };
             int bs = trySizes[0];
             for (int i = 0; i < trySizes.length; i++) {
                 try {
@@ -255,7 +260,8 @@ public final class AudioPlayer implements Runnable {
                     try { if (tr != null) ur = tr.getUnderrunCount(); } catch (Throwable ignored) {}
                     Log.i(TAG, "audio rx " + ((rxBytes - lastRxBytes) * 8 / Math.max(1, now - lastAt))
                             + " kbps, mode=" + Mode + ", head=" + head + ", skip=" + skipBytes + ", sil=" + silenceMs
-                            + ", gap=" + maxGap + ", ur=" + ur + ", peak=" + peakLevel + ", buf=" + bufSize);
+                            + ", gap=" + maxGap + ", ur=" + ur + ", peak=" + peakLevel + ", buf=" + bufSize
+                            + ", qms=" + queueMs);
                     maxGap = 0;
                     lastRxBytes = rxBytes;
                     lastAt = now;
@@ -283,10 +289,10 @@ public final class AudioPlayer implements Runnable {
                     PushbackInputStream in = new PushbackInputStream(sock.getInputStream(), 8);
                     String ack = readLine(in, 48);
                     String[] p = ack.split(" ");
-                    if (p.length >= 3 && "PGA".equals(p[0])) {
-                        int r = Integer.parseInt(p[1].trim());
-                        int k = p.length >= 4 ? Integer.parseInt(p[3].trim()) : kbps;
-                        if (r >= 8000 && r <= 192000) applyFormat(p[0].equals("aac") ? "aac" : "pcm", r, k);
+                    if (p.length >= 4 && "PGA".equals(p[0])) {
+                        int r = Integer.parseInt(p[2].trim());
+                        int k = Integer.parseInt(p[3].trim());
+                        if (r >= 8000 && r <= 192000) applyFormat(p[1].equals("aac") ? "aac" : "pcm", r, k);
                     }
                     Log.i(TAG, "audio connected " + Mode + " " + rate + "Hz " + kbps + "kbps buf=" + bufSize);
                     if (aac) aacLoop(in); else pcmLoop(in);
@@ -308,23 +314,26 @@ public final class AudioPlayer implements Runnable {
     private void pcmLoop(InputStream in) throws Exception {
         int chunk = rate * 8 / 100;
         byte[] buf = new byte[chunk];
-        float[] fbuf = new float[rate / 100 * 2];
-        float[] sil = new float[rate / 100 * 2];
+        short[] pbuf = new short[rate / 100 * 2];
+        short[] sil = new short[rate / 100 * 2];
         int wrLog = 0;
         long lastData = System.currentTimeMillis();
         long lastSilence = 0;
         long lastProbe = 0;
         long lastRecv = System.currentTimeMillis();
         boolean filledSilence = false;
-        int highWater = rate * 8 / 5;
-        int keepBytes = rate * 8 / 100;
+        int bytesPerMs = Math.max(1, rate / 125);
+        // 60ms 上限：超过就丢到 20ms，保证音画不被 socket 里越积越多的数据拖开
+        int highWater = bytesPerMs * 100;
+        int keepBytes = bytesPerMs * 30;
 
         while (running) {
             int availNow = 0;
             try { availNow = in.available(); } catch (Exception ignored) {}
+            queueMs = availNow / bytesPerMs;
             if (availNow <= 0) {
                 long ns = System.currentTimeMillis();
-                if (silenceMs >= 10000 && ns - lastProbe >= 10000) {
+                if (ns - lastData >= 300 && ns - lastProbe >= 300) {
                     lastProbe = ns;
                     try {
                         sock.setSoTimeout(1);
@@ -339,7 +348,7 @@ public final class AudioPlayer implements Runnable {
                         try { sock.setSoTimeout(1000); } catch (Exception ignored) {}
                     }
                 }
-                if (ns - lastData >= 30 && ns - lastSilence >= 10) {
+                if (ns - lastData >= 90 && ns - lastSilence >= 10) {
                     AudioTrack st = track;
                     if (st != null) st.write(sil, 0, sil.length, AudioTrack.WRITE_BLOCKING);
                     silenceMs += 10;
@@ -387,14 +396,16 @@ public final class AudioPlayer implements Runnable {
                 int bits = (buf[i * 4] & 0xFF) | ((buf[i * 4 + 1] & 0xFF) << 8)
                          | ((buf[i * 4 + 2] & 0xFF) << 16) | ((int) buf[i * 4 + 3] << 24);
                 float f = Float.intBitsToFloat(bits);
-                fbuf[i] = f;
-                int v = (int) (Math.abs(f) * 32767f);
+                int s = (int) (f * 32767f);
+                if (s > 32767) s = 32767; else if (s < -32768) s = -32768;
+                pbuf[i] = (short) s;
+                int v = Math.abs(s);
                 if (v > peak) peak = v;
             }
             peakLevel = peak;
             AudioTrack t = track;
             if (t != null) {
-                int wr = t.write(fbuf, 0, fl, AudioTrack.WRITE_BLOCKING);
+                int wr = t.write(pbuf, 0, fl, AudioTrack.WRITE_BLOCKING);
                 if (wr < 0 && wrLog++ < 4) Log.w(TAG, "audio write " + wr);
             }
         }
@@ -410,6 +421,7 @@ public final class AudioPlayer implements Runnable {
         short[] sil = new short[rate / 100 * 2];
         long lastOut = System.currentTimeMillis();
         long lastSilence = 0;
+        long lastProbe = 0;
         MediaCodec.BufferInfo info = new MediaCodec.BufferInfo();
         long ptsUs = 0;
 
@@ -491,6 +503,22 @@ public final class AudioPlayer implements Runnable {
 
             if (!wrote && avail <= 0) {
                 long ns = System.currentTimeMillis();
+                // 出口被踢（切换模式 / 重连）时 available() 一直是 0，必须主动探一次，
+                // 否则会一直补静音、永远不重连，模式也切不过去。
+                if (ns - lastOut >= 300 && ns - lastProbe >= 300) {
+                    lastProbe = ns;
+                    try {
+                        sock.setSoTimeout(1);
+                        int probe = in.read();
+                        if (probe < 0) break;
+                        ((PushbackInputStream) in).unread(probe);
+                    } catch (java.net.SocketTimeoutException ste) {
+                    } catch (Exception ioe) {
+                        break;
+                    } finally {
+                        try { sock.setSoTimeout(1000); } catch (Exception ignored) {}
+                    }
+                }
                 if (ns - lastOut >= 40 && ns - lastSilence >= 10) {
                     AudioTrack t = track;
                     if (t != null) t.write(sil, 0, sil.length, AudioTrack.WRITE_BLOCKING);
@@ -503,3 +531,4 @@ public final class AudioPlayer implements Runnable {
         }
     }
 }
+

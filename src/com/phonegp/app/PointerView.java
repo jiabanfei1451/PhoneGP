@@ -60,7 +60,10 @@ public class PointerView extends View {
     }
 
     public void resetTo(int i, int i2) {
-        setX(i * 0.5f);
-        setY(i2 * 0.5f);
+        // i,i2 是父容器宽高；箭头热点在左上角，居中要减掉自身尺寸
+        float w = getWidth() > 0 ? getWidth() : dp(26.0f);
+        float h = getHeight() > 0 ? getHeight() : dp(26.0f);
+        setX(Math.max(0.0f, (i - w) / 2.0f));
+        setY(Math.max(0.0f, (i2 - h) / 2.0f));
     }
 }

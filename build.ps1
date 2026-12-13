@@ -8,6 +8,7 @@ $Sdk  = 'D:\Tool\AndroidSDK\SDK'
 $bt   = Join-Path $Sdk 'build-tools\36.1.0'
 $androidJar = Join-Path $Sdk 'platforms\android-36.1\android.jar'
 $Jdk  = 'D:\Tool\Android Sutdio\jbr'
+$env:JAVA_HOME = $Jdk
 
 $javac   = Join-Path $Jdk 'bin\javac.exe'
 $jar     = Join-Path $Jdk 'bin\jar.exe'

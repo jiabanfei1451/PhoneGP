@@ -228,21 +228,20 @@ public class MainActivity extends Activity {
                     MainActivity.this.probePool.execute(new Runnable() { // from class: com.phonegp.app.MainActivity.11.1
                         @Override // java.lang.Runnable
                         public void run() {
-                            final boolean z;
-                            Socket socket = new Socket();
+                            final boolean[] zArr = new boolean[1]; Socket socket = new Socket();
                             try {
                                 socket.connect(new InetSocketAddress(trim, parseInt), 400);
                                 try {
                                     socket.close();
                                 } catch (Exception e) {
                                 }
-                                z = true;
+                                zArr[0] = true;
                             } catch (Exception e2) {
                                 try {
                                     socket.close();
                                 } catch (Exception e3) {
                                 }
-                                z = false;
+                                zArr[0] = false;
                             } catch (Throwable th) {
                                 try {
                                     socket.close();
@@ -254,7 +253,7 @@ public class MainActivity extends Activity {
                                 @Override // java.lang.Runnable
                                 public void run() {
                                     if (MainActivity.this.probing) {
-                                        MainActivity.this.applyState(z);
+                                        MainActivity.this.applyState(zArr[0]);
                                     }
                                 }
                             });
@@ -281,3 +280,4 @@ public class MainActivity extends Activity {
         this.statusBadge.setTextColor(getColor(z ? R.color.ok : R.color.dim));
     }
 }
+

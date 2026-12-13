@@ -81,6 +81,7 @@ public class StatsClient {
                         this.out = socket.getOutputStream();
                         BufferedReader bufferedReader = new BufferedReader(new InputStreamReader(socket.getInputStream(), StandardCharsets.UTF_8));
                         long j = 0;
+                        readLine = null;
                         while (this.running && !socket.isClosed()) {
                             long currentTimeMillis = System.currentTimeMillis();
                             if (currentTimeMillis - j >= 1000) {

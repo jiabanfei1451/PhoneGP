@@ -82,6 +82,16 @@ public class ViewerActivity extends Activity implements StreamClient.Listener {
     private boolean uiGesture;
     private int mousePointerMode = 0;
     private int mouseMode = 0;
+    private float viewZoom = 1.0f;
+    private int baseW = 0;
+    private int baseH = 0;
+    private float pinchStartSpan = 0.0f;
+    private boolean pinchLock = false;
+    private boolean pointerNeedsSync = false;
+    private float pinchStartZoom = 1.0f;
+    private float pinchFocusX = 0.0f;
+    private float pinchFocusY = 0.0f;
+    private boolean pinching = false;
     private boolean keysHidden = false;
     private boolean overlayGesture = false;
     private final Handler ui = new Handler(Looper.getMainLooper());
@@ -323,7 +333,12 @@ public class ViewerActivity extends Activity implements StreamClient.Listener {
         this.pointer = new PointerView(this);
         int dp = dp(26.0f);
         frameLayout.addView(this.pointer, 2, new FrameLayout.LayoutParams(dp, dp));
-        this.pointer.resetTo(getResources().getDisplayMetrics().widthPixels, getResources().getDisplayMetrics().heightPixels);
+        this.pointer.post(new Runnable() { // 必须等布局完成：竖屏 metrics 不能用来摆横屏指针
+            @Override // java.lang.Runnable
+            public void run() {
+                ViewerActivity.this.centerPointer(false);
+            }
+        });
         applyPointerVisible();
         this.mousePad = new MousePadView(this);
         FrameLayout.LayoutParams layoutParams = new FrameLayout.LayoutParams(-2, -2);
@@ -572,6 +587,17 @@ public class ViewerActivity extends Activity implements StreamClient.Listener {
         });
         this.ui.postDelayed(this.statsTick, 400L);
         showBars();
+        final float zoomInit = getIntent().getFloatExtra("zoom", 0.0f);
+        if (zoomInit > 0.0f) {
+            this.surface.post(new Runnable() { // 调试用：--ef zoom 2.0 直接看放大效果
+                @Override // java.lang.Runnable
+                public void run() {
+                    View parent = (View) ViewerActivity.this.surface.getParent();
+                    ViewerActivity.this.applyZoomAt(parent.getWidth() / 2.0f, parent.getHeight() / 2.0f,
+                            Math.max(1.0f, Math.min(3.0f, zoomInit)));
+                }
+            });
+        }
         if (getIntent().getBooleanExtra("kb", false)) {
             ensureTouch();
             this.kb.show();
@@ -750,11 +776,16 @@ public class ViewerActivity extends Activity implements StreamClient.Listener {
         float f = i;
         float f2 = i2;
         float min = Math.min(width / f, height / f2);
+        this.baseW = Math.round(f * min);
+        this.baseH = Math.round(f2 * min);
+        this.viewZoom = 1.0f;
         FrameLayout.LayoutParams layoutParams = (FrameLayout.LayoutParams) this.surface.getLayoutParams();
-        layoutParams.width = Math.round(f * min);
-        layoutParams.height = Math.round(f2 * min);
+        layoutParams.width = this.baseW;
+        layoutParams.height = this.baseH;
         layoutParams.gravity = 17;
         this.surface.setLayoutParams(layoutParams);
+        this.surface.setTranslationX(0.0f);
+        this.surface.setTranslationY(0.0f);
     }
 
     @Override // android.app.Activity, android.view.Window.Callback
@@ -948,6 +979,9 @@ public class ViewerActivity extends Activity implements StreamClient.Listener {
                 ViewerActivity.this.mousePointerMode = 1;
                 Prefs.mousePointer(ViewerActivity.this, 1);
                 ViewerActivity.this.applyPointerVisible();
+                if (ViewerActivity.this.mouseMode == 1) {
+                    ViewerActivity.this.centerPointer(true);
+                }
             }
         }), lp(0, -2, 1.0f));
         linearLayout.addView(linearLayout3);
@@ -955,14 +989,21 @@ public class ViewerActivity extends Activity implements StreamClient.Listener {
         LinearLayout linearLayout4 = new LinearLayout(this);
         linearLayout4.setOrientation(0);
         String[] strArr = {"平板触控", "相对移动", "指针触控"};
-        final int i = 0;
+        int i = 0;
         while (i < 3) {
+            final int idx = i;
             linearLayout4.addView(mchip(strArr[i], this.mouseMode == i ? z3 : false, new Runnable() { // from class: com.phonegp.app.ViewerActivity.26
                 @Override // java.lang.Runnable
                 public void run() {
-                    ViewerActivity.this.mouseMode = i;
-                    Prefs.mouseMode(ViewerActivity.this, i);
+                    ViewerActivity.this.mouseMode = idx;
+                    Prefs.mouseMode(ViewerActivity.this, idx);
+                    if (idx != 1) {
+                        ViewerActivity.this.resetZoom();
+                    }
                     ViewerActivity.this.applyPointerVisible();
+                    if (idx == 1) {
+                        ViewerActivity.this.centerPointer(true);
+                    }
                 }
             }), lp(0, -2, 1.0f));
             i++;
@@ -1181,6 +1222,11 @@ public class ViewerActivity extends Activity implements StreamClient.Listener {
                 this.mDownT = motionEvent.getEventTime();
                 this.mMoved = false;
                 this.mWheelAcc = 0.0f;
+                this.pinchLock = false;
+                if (this.pointerNeedsSync && this.mouseMode == 1 && this.mousePointerMode == 1) {
+                    this.pointerNeedsSync = false;
+                    centerPointer(true);
+                }
                 if (this.mouseMode == 2) {
                     sendAbs(motionEvent.getX(), motionEvent.getY());
                     placePointer(motionEvent.getX(), motionEvent.getY());
@@ -1188,6 +1234,7 @@ public class ViewerActivity extends Activity implements StreamClient.Listener {
                 }
                 break;
             case 1:
+                this.pinchLock = false;
                 if (this.mouseMode == 2) {
                     sendAbs(motionEvent.getX(), motionEvent.getY());
                     placePointer(motionEvent.getX(), motionEvent.getY());
@@ -1200,9 +1247,30 @@ public class ViewerActivity extends Activity implements StreamClient.Listener {
                 break;
             case 2:
                 if (motionEvent.getPointerCount() >= 2 && this.mouseMode == 1) {
-                    float y2 = (motionEvent.getY(0) + motionEvent.getY(1)) / 2.0f;
-                    float f = y2 - this.mLastY;
-                    this.mLastY = y2;
+                    float span = pinchSpan(motionEvent);
+                    if (!this.pinching && this.pinchStartSpan > 1.0f
+                            && Math.abs(span - this.pinchStartSpan) > dp(14.0f)) {
+                        this.pinching = true;
+                    }
+                    if (this.pinching && this.pinchStartSpan > 1.0f) {
+                        float nz = this.pinchStartZoom * (span / this.pinchStartSpan);
+                        nz = Math.max(1.0f, Math.min(3.0f, nz));
+                        applyZoomAt(this.pinchFocusX, this.pinchFocusY, nz);
+                        this.mMoved = true;
+                        break;
+                    }
+                    float mx = (motionEvent.getX(0) + motionEvent.getX(1)) / 2.0f;
+                    float my = (motionEvent.getY(0) + motionEvent.getY(1)) / 2.0f;
+                    if (this.viewZoom > 1.01f) {
+                        // 放大后双指拖动 = 平移画面，不再发滚轮
+                        panBy(mx - this.mLastX, my - this.mLastY);
+                        this.mLastX = mx;
+                        this.mLastY = my;
+                        this.mMoved = true;
+                        break;
+                    }
+                    float f = my - this.mLastY;
+                    this.mLastY = my;
                     this.mWheelAcc += f;
                     int max = Math.max(1, dp(48.0f));
                     while (true) {
@@ -1219,6 +1287,10 @@ public class ViewerActivity extends Activity implements StreamClient.Listener {
                         }
                     }
                 } else {
+                    if (this.pinchLock) {
+                        this.mMoved = true;
+                        break;
+                    }
                     float x2 = motionEvent.getX();
                     float y3 = motionEvent.getY();
                     if (Math.hypot(x2 - this.mDownX, y3 - this.mDownY) > dp(8.0f)) {
@@ -1234,7 +1306,9 @@ public class ViewerActivity extends Activity implements StreamClient.Listener {
                         this.mLastX = x2;
                         this.mLastY = y3;
                         if (f3 != 0.0f || f4 != 0.0f) {
-                            this.touch.mrel(Math.round(f3), Math.round(f4));
+                            // 画面放大后 1 屏幕像素只对应 1/zoom 个 PC 像素，否则光标会越滑越快
+                            float z = this.viewZoom > 1.001f ? this.viewZoom : 1.0f;
+                            this.touch.mrel(Math.round(f3 / z), Math.round(f4 / z));
                             if (this.mousePointerMode == 1) {
                                 this.pointer.moveBy(f3, f4);
                                 break;
@@ -1245,8 +1319,29 @@ public class ViewerActivity extends Activity implements StreamClient.Listener {
                 break;
             case Keys.K_DPAD /* 5 */:
                 this.mMoved = true;
-                this.mLastY = motionEvent.getY();
                 this.mWheelAcc = 0.0f;
+                if (this.mouseMode == 1 && motionEvent.getPointerCount() >= 2) {
+                    this.pinchStartSpan = pinchSpan(motionEvent);
+                    this.pinchStartZoom = this.viewZoom;
+                    this.pinchFocusX = (motionEvent.getX(0) + motionEvent.getX(1)) / 2.0f;
+                    this.pinchFocusY = (motionEvent.getY(0) + motionEvent.getY(1)) / 2.0f;
+                    this.pinching = false;
+                    this.mLastX = this.pinchFocusX;
+                    this.mLastY = this.pinchFocusY;
+                } else {
+                    this.mLastY = motionEvent.getY();
+                }
+                break;
+            case 6:
+                this.pinching = false;
+                this.pinchStartSpan = 0.0f;
+                this.pinchLock = this.viewZoom > 1.001f;
+                int remain = motionEvent.getActionIndex() == 0 ? 1 : 0;
+                if (remain < motionEvent.getPointerCount()) {
+                    this.mLastX = motionEvent.getX(remain);
+                    this.mLastY = motionEvent.getY(remain);
+                }
+                this.mMoved = true;
                 break;
         }
     }
@@ -1255,7 +1350,11 @@ public class ViewerActivity extends Activity implements StreamClient.Listener {
     public void applyPointerVisible() {
         boolean z = true;
         if (this.pointer != null) {
-            this.pointer.setVisibility(this.touchEnabled && ((this.mouseMode == 1 || this.mouseMode == 2) && this.mousePointerMode == 1) ? 0 : 8);
+            boolean vis = this.touchEnabled && ((this.mouseMode == 1 || this.mouseMode == 2) && this.mousePointerMode == 1);
+            if (vis && this.pointer.getVisibility() != 0) {
+                this.pointerNeedsSync = this.mouseMode == 1;
+            }
+            this.pointer.setVisibility(vis ? 0 : 8);
         }
         if (this.mousePad != null) {
             if (!this.touchEnabled || !this.mouseButtons || (this.mouseMode != 1 && this.mouseMode != 2)) {
@@ -1269,24 +1368,147 @@ public class ViewerActivity extends Activity implements StreamClient.Listener {
     }
 
     private void sendAbs(float f, float f2) {
-        if (this.touch == null) {
+        if (this.touch == null || this.surface == null) {
             return;
         }
-        FrameLayout frameLayout = (FrameLayout) findViewById(R.id.root);
-        int width = frameLayout.getWidth();
-        int height = frameLayout.getHeight();
+        // 按视频画面范围归一化：留黑边时也能指哪打哪（原来按整屏算会整体偏移）
+        int width = Math.max(1, this.surface.getWidth());
+        int height = Math.max(1, this.surface.getHeight());
+        this.touch.mabs((f - this.surface.getX()) / width, (f2 - this.surface.getY()) / height);
+    }
+
+    private float pinchSpan(MotionEvent motionEvent) {
+        if (motionEvent.getPointerCount() < 2) {
+            return 0.0f;
+        }
+        return (float) Math.hypot(motionEvent.getX(0) - motionEvent.getX(1),
+                motionEvent.getY(0) - motionEvent.getY(1));
+    }
+
+    private void panBy(float f, float f2) {
+        if (this.surface == null || this.viewZoom <= 1.001f) {
+            return;
+        }
+        View parent = (View) this.surface.getParent();
+        int width = parent.getWidth();
+        int height = parent.getHeight();
+        float maxX = (this.baseW > 0 ? this.baseW : width) * (this.viewZoom - 1.0f) / 2.0f;
+        float maxY = (this.baseH > 0 ? this.baseH : height) * (this.viewZoom - 1.0f) / 2.0f;
+        float tx = Math.max(-maxX, Math.min(maxX, this.surface.getTranslationX() + f));
+        float ty = Math.max(-maxY, Math.min(maxY, this.surface.getTranslationY() + f2));
+        this.surface.setTranslationX(tx);
+        this.surface.setTranslationY(ty);
+    }
+
+    /** 以屏幕坐标 (fx,fy) 为焦点缩放画面；SurfaceView 直接改 layout 尺寸，触摸映射不受影响。 */
+    private void applyZoomAt(float f, float f2, float f3) {
+        if (this.surface == null) {
+            return;
+        }
+        View parent = (View) this.surface.getParent();
+        int width = parent.getWidth();
+        int height = parent.getHeight();
         if (width <= 0 || height <= 0) {
             return;
         }
-        this.touch.mabs(f / width, f2 / height);
+        if (f3 <= 1.001f) {
+            resetZoom();
+            return;
+        }
+        if (Math.abs(f3 - this.viewZoom) < 0.002f) {
+            return;
+        }
+        float oldZoom = this.viewZoom;
+        float oldLeft = this.surface.getX();
+        float oldTop = this.surface.getY();
+        int bw = this.baseW > 0 ? this.baseW : width;
+        int bh = this.baseH > 0 ? this.baseH : height;
+        this.viewZoom = f3;
+        int w = Math.round(bw * f3);
+        int h = Math.round(bh * f3);
+        FrameLayout.LayoutParams lp = (FrameLayout.LayoutParams) this.surface.getLayoutParams();
+        lp.width = w;
+        lp.height = h;
+        lp.gravity = android.view.Gravity.CENTER;
+        this.surface.setLayoutParams(lp);
+        float baseLeft = (width - w) / 2.0f;
+        float baseTop = (height - h) / 2.0f;
+        float left = f - ((f - oldLeft) * (f3 / oldZoom));
+        float top = f2 - ((f2 - oldTop) * (f3 / oldZoom));
+        float maxX = (this.baseW > 0 ? this.baseW : width) * (f3 - 1.0f) / 2.0f;
+        float maxY = (this.baseH > 0 ? this.baseH : height) * (f3 - 1.0f) / 2.0f;
+        float tx = Math.max(-maxX, Math.min(maxX, left - baseLeft));
+        float ty = Math.max(-maxY, Math.min(maxY, top - baseTop));
+        this.surface.setTranslationX(tx);
+        this.surface.setTranslationY(ty);
+    }
+
+    /* JADX INFO: Access modifiers changed from: private */
+    public void resetZoom() {
+        this.viewZoom = 1.0f;
+        this.pinching = false;
+        this.pinchStartSpan = 0.0f;
+        this.pinchLock = false;
+        if (this.surface != null) {
+            FrameLayout.LayoutParams lp = (FrameLayout.LayoutParams) this.surface.getLayoutParams();
+            if (this.baseW > 0 && this.baseH > 0) {
+                lp.width = this.baseW;
+                lp.height = this.baseH;
+            } else {
+                lp.width = FrameLayout.LayoutParams.MATCH_PARENT;
+                lp.height = FrameLayout.LayoutParams.MATCH_PARENT;
+            }
+            lp.gravity = android.view.Gravity.CENTER;
+            this.surface.setLayoutParams(lp);
+            this.surface.setTranslationX(0.0f);
+            this.surface.setTranslationY(0.0f);
+        }
+    }
+
+    /** 把本地指针和 PC 光标一起归位到屏幕中心，避免相对模式下两者越走越偏。 */
+    private void centerPointer(boolean warpPc) {
+        if (this.pointer == null) {
+            return;
+        }
+        View parent = (View) this.pointer.getParent();
+        if (parent == null || parent.getWidth() == 0 || parent.getHeight() == 0) {
+            this.pointer.post(new Runnable() {
+                @Override // java.lang.Runnable
+                public void run() {
+                    ViewerActivity.this.centerPointer(false);
+                }
+            });
+            return;
+        }
+        this.pointer.resetTo(parent.getWidth(), parent.getHeight());
+        if (warpPc && this.mouseMode == 1 && this.mousePointerMode == 1 && this.touch != null) {
+            this.touch.mabs(0.5f, 0.5f);
+        }
     }
 
     private void placePointer(float f, float f2) {
         if (this.pointer == null || this.mouseMode != 2 || this.mousePointerMode != 1) {
             return;
         }
-        this.pointer.setX(f - (this.pointer.getWidth() / 2.0f));
-        this.pointer.setY(f2 - (this.pointer.getHeight() / 2.0f));
+        // 箭头热点在左上角：指尖位置就是 PC 光标位置，不能再减半个图标
+        float x = f;
+        float y = f2;
+        if (this.surface != null) {
+            // 视频有黑边时，黑边上的触摸会被 PC 端夹到画面边缘，指针也要跟着贴边
+            float sw = Math.max(1, this.surface.getWidth());
+            float sh = Math.max(1, this.surface.getHeight());
+            float nx = Math.max(0.0f, Math.min(1.0f, (f - this.surface.getX()) / sw));
+            float ny = Math.max(0.0f, Math.min(1.0f, (f2 - this.surface.getY()) / sh));
+            x = this.surface.getX() + (nx * sw);
+            y = this.surface.getY() + (ny * sh);
+        }
+        if (this.pointer.getParent() instanceof View) {
+            View parent = (View) this.pointer.getParent();
+            x = Math.max(0.0f, Math.min(parent.getWidth() - this.pointer.getWidth(), x));
+            y = Math.max(0.0f, Math.min(parent.getHeight() - this.pointer.getHeight(), y));
+        }
+        this.pointer.setX(x);
+        this.pointer.setY(y);
     }
 
     private void forward(MotionEvent motionEvent) {

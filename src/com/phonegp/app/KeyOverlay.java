@@ -385,14 +385,10 @@ public class KeyOverlay extends View {
         }
         ArrayList arrayList = new ArrayList();
         for (String str : key.layers) {
-            Iterator<Keys.Layer> it = this.profile.layers.iterator();
-            while (true) {
-                if (it.hasNext()) {
-                    Keys.Layer next = it.next();
-                    if (next.id != null && next.id.equals(str)) {
-                        arrayList.add(next);
-                        break;
-                    }
+            for (Keys.Layer next : this.profile.layers) {
+                if (next.id != null && next.id.equals(str)) {
+                    arrayList.add(next);
+                    break;
                 }
             }
         }

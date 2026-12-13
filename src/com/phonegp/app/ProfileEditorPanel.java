@@ -120,8 +120,9 @@ public final class ProfileEditorPanel extends FrameLayout {
         this.sheet.addView(this.hint, lp(-1, -2, 0.0f));
         LinearLayout row2 = row();
         String[] strArr = {"主键盘", "鼠标按键与轮盘", "功能键", "按键图层"};
-        final int i3 = 0;
+        int i3 = 0;
         while (i3 < i) {
+            final int idx = i3;
             TextView tv4 = tv(strArr[i3], 13.0f, -7628886);
             tv4.setGravity(i2);
             tv4.setPadding(dp(4.0f), dp(9.0f), dp(4.0f), dp(9.0f));
@@ -129,7 +130,7 @@ public final class ProfileEditorPanel extends FrameLayout {
             tv4.setOnClickListener(new View.OnClickListener() { // from class: com.phonegp.app.ProfileEditorPanel.3
                 @Override // android.view.View.OnClickListener
                 public void onClick(View view) {
-                    ProfileEditorPanel.this.select(i3);
+                    ProfileEditorPanel.this.select(idx);
                 }
             });
             this.tabs[i3] = tv4;
@@ -425,12 +426,9 @@ public final class ProfileEditorPanel extends FrameLayout {
         this.content.addView(tv2, lp(-1, -2, 0.0f));
         String[] strArr = {"左键", "右键", "中键", "上侧键", "下侧键"};
         LinearLayout row2 = row();
-        final int i3 = 0;
-        while (true) {
-            i = -1117448;
-            if (i3 >= i2) {
-                break;
-            }
+        int i3 = 0;
+        while (i3 < i2) {
+            final int idx = i3;
             final String str = strArr[i3];
             TextView chip = chip(str, -1117448);
             chip.setPadding(dp(2.0f), dp(14.0f), dp(2.0f), dp(14.0f));
@@ -438,7 +436,7 @@ public final class ProfileEditorPanel extends FrameLayout {
                 @Override // android.view.View.OnClickListener
                 public void onClick(View view) {
                     Keys.Key baseKey = ProfileEditorPanel.this.baseKey(str, 2, 56.0f);
-                    baseKey.mouseBtn = i3;
+                    baseKey.mouseBtn = idx;
                     ProfileEditorPanel.this.commit(baseKey);
                 }
             });
@@ -446,7 +444,6 @@ public final class ProfileEditorPanel extends FrameLayout {
             lp2.setMargins(dp(2.0f), 0, dp(2.0f), 0);
             row2.addView(chip, lp2);
             i3++;
-            i2 = 5;
         }
         this.content.addView(row2, lp(-1, -2, 0.0f));
         TextView tv3 = tv("滚轮", 12.0f, -6641992);
@@ -458,7 +455,7 @@ public final class ProfileEditorPanel extends FrameLayout {
         while (i4 < 3) {
             final String str2 = strArr2[i4];
             final int i5 = i4 == 0 ? 120 : i4 == 1 ? -120 : 0;
-            TextView chip2 = chip(str2, i);
+            TextView chip2 = chip(str2, -1117448);
             chip2.setPadding(dp(2.0f), dp(14.0f), dp(2.0f), dp(14.0f));
             chip2.setOnClickListener(new View.OnClickListener() { // from class: com.phonegp.app.ProfileEditorPanel.11
                 @Override // android.view.View.OnClickListener
@@ -717,8 +714,9 @@ public final class ProfileEditorPanel extends FrameLayout {
         TextView tv3 = tv("全部图层（" + this.profile.layers.size() + "）", 12.0f, -7628886);
         tv3.setPadding(dp(4.0f), dp(6.0f), dp(4.0f), dp(4.0f));
         this.content.addView(tv3, lp(-1, -2, 0.0f));
-        final int i2 = 0;
+        int i2 = 0;
         while (i2 < this.profile.layers.size()) {
+            final int idx = i2;
             final Keys.Layer layer2 = this.profile.layers.get(i2);
             LinearLayout linearLayout2 = new LinearLayout(this.ctx);
             linearLayout2.setOrientation(0);
@@ -742,7 +740,7 @@ public final class ProfileEditorPanel extends FrameLayout {
                 public void onClick(View view) {
                     layer2.enabled = !layer2.enabled;
                     if (layer2.enabled) {
-                        ProfileEditorPanel.this.profile.active = i2;
+                        ProfileEditorPanel.this.profile.active = idx;
                     }
                     ProfileEditorPanel.this.host.onProfileChanged();
                     ProfileEditorPanel.this.build();
@@ -752,7 +750,7 @@ public final class ProfileEditorPanel extends FrameLayout {
             linearLayout2.setOnClickListener(new View.OnClickListener() { // from class: com.phonegp.app.ProfileEditorPanel.27
                 @Override // android.view.View.OnClickListener
                 public void onClick(View view) {
-                    ProfileEditorPanel.this.profile.active = i2;
+                    ProfileEditorPanel.this.profile.active = idx;
                     ProfileEditorPanel.this.host.onProfileChanged();
                     ProfileEditorPanel.this.build();
                 }
@@ -1005,3 +1003,4 @@ public final class ProfileEditorPanel extends FrameLayout {
         return Math.round(f * this.ctx.getResources().getDisplayMetrics().density);
     }
 }
+

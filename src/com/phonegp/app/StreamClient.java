@@ -16,6 +16,7 @@ import java.util.concurrent.atomic.AtomicInteger;
 /* loaded from: classes.dex */
 public final class StreamClient implements Runnable {
     private static final int SYNC_PORT = 9004;
+    private static final int AUDIO_PORT = 9001;
     private static final String TAG = "PhoneGP";
     private AudioPlayer audio;
     private MediaCodec codec;
@@ -439,16 +440,138 @@ public final class StreamClient implements Runnable {
     /* JADX WARN: Removed duplicated region for block: B:116:0x02d7 A[SYNTHETIC] */
     /* JADX WARN: Removed duplicated region for block: B:125:0x0006 A[SYNTHETIC] */
     @Override // java.lang.Runnable
-    /*
-        Code decompiled incorrectly, please refer to instructions dump.
-        To view partially-correct add '--show-bad-code' argument
-    */
     public void run() {
-        /*
-            Method dump skipped, instructions count: 811
-            To view this dump add '--comments-level debug' option
-        */
-        throw new UnsupportedOperationException("Method not decompiled: com.phonegp.app.StreamClient.run():void");
+        byte[] lenBuf = new byte[4];
+        byte[] tsBuf = new byte[8];
+        byte[] hdr = new byte[22];
+        long lastAt = System.currentTimeMillis();
+        long lastBytes = 0;
+        int lastDecoded = 0;
+        while (this.running) {
+            try {
+                Socket s = new Socket();
+                s.setTcpNoDelay(true);
+                s.connect(new InetSocketAddress(this.host, this.port), 1500);
+                s.setSoTimeout(5000);   // adb 半开连接时 read 会永远卡住，超时后强制重连
+                this.sock = s;
+                DataInputStream in = new DataInputStream(new java.io.BufferedInputStream(s.getInputStream(), 262144));
+                in.readFully(hdr);
+                if (hdr[0] != 'P' || hdr[1] != 'G' || hdr[2] != 'P' || hdr[3] != '1') {
+                    throw new Exception("bad header");
+                }
+                boolean zHevc = hdr[4] != 0;
+                int flags = hdr[5] & 255;
+                int w = ((hdr[6] & 255) << 8) | (hdr[7] & 255);
+                int h = ((hdr[8] & 255) << 8) | (hdr[9] & 255);
+                int sfps = ((hdr[10] & 255) << 24) | ((hdr[11] & 255) << 16) | ((hdr[12] & 255) << 8) | (hdr[13] & 255);
+                long serverMs = 0;
+                for (int i = 0; i < 8; i++) serverMs = (serverMs << 8) | (hdr[14 + i] & 255L);
+
+                this.hevc = zHevc;
+                this.mime = zHevc ? "video/hevc" : "video/avc";
+                this.hasAudio = (flags & 2) != 0;
+                this.rawAudio = (flags & 4) != 0;
+                this.streamFps = sfps;
+                this.videoW = w;
+                this.videoH = h;
+                if (this.listener != null) this.listener.onVideoSize(w, h);
+
+                if (this.hasAudio && this.audio == null) {
+                    AudioPlayer ap = new AudioPlayer(this.host, AUDIO_PORT, this.rawAudio);
+                    this.audio = ap;
+                    ap.start();
+                    ap.setMuted(this.muted);
+                }
+
+                synchronized (this.codecLock) {
+                    ensureCodec();
+                }
+                startSync();
+                if (this.listener != null) this.listener.onStatus("已连接");
+
+                lastAt = System.currentTimeMillis();
+                lastBytes = this.received;
+                lastDecoded = this.decoded;
+                while (this.running) {
+                    in.readFully(lenBuf);
+                    int len = ((lenBuf[0] & 255) << 24) | ((lenBuf[1] & 255) << 16) | ((lenBuf[2] & 255) << 8) | (lenBuf[3] & 255);
+                    if (len <= 0 || len > 16777216) {
+                        throw new Exception("bad frame len " + len);
+                    }
+                    in.readFully(tsBuf);
+                    long ts = 0;
+                    for (int i = 0; i < 8; i++) ts = (ts << 8) | (tsBuf[i] & 255L);
+                    byte[] frame = new byte[len];
+                    in.readFully(frame);
+                    this.received++;
+                    long now = System.currentTimeMillis();
+                    long off = this.clockOffset;
+                    if (off != Long.MIN_VALUE) {
+                        long v = (now - off) - ts;
+                        if (v >= 0 && v < 5000) this.netMs = (int) (((this.netMs * 7) + v) / 8);
+                    }
+                    if (this.needRestart) {
+                        this.needRestart = false;
+                        synchronized (this.codecLock) {
+                            ensureCodec();
+                        }
+                    }
+                    if (this.dropUntilIdr) {
+                        if (hasIdr(frame)) {
+                            this.dropUntilIdr = false;
+                        } else {
+                            this.skipped++;
+                            continue;
+                        }
+                    }
+                    feed(frame, ts);
+                    if (now - lastAt >= 1000) {
+                        long dt = Math.max(1L, now - lastAt);
+                        this.fps = (int) (((this.decoded - lastDecoded) * 1000) / dt);
+                        this.kbps = (int) (((this.received - lastBytes) * 8) / dt);
+                        lastDecoded = this.decoded;
+                        lastBytes = this.received;
+                        lastAt = now;
+                    }
+                }
+            } catch (Throwable th) {
+                if (!this.running) break;
+                Log.w(TAG, "stream: " + th);
+                stopSync();
+                synchronized (this.codecLock) {
+                    releaseCodec();
+                }
+                if (this.audio != null) {
+                    this.audio.stop();
+                    this.audio = null;
+                }
+                try {
+                    if (this.sock != null) this.sock.close();
+                } catch (Exception e) {
+                }
+                this.sock = null;
+                if (!this.running) break;
+                if (this.listener != null) this.listener.onStatus("重连中…");
+                try {
+                    Thread.sleep(800L);
+                } catch (InterruptedException e2) {
+                    break;
+                }
+            }
+        }
+        stopSync();
+        synchronized (this.codecLock) {
+            releaseCodec();
+        }
+        if (this.audio != null) {
+            this.audio.stop();
+            this.audio = null;
+        }
+        try {
+            if (this.sock != null) this.sock.close();
+        } catch (Exception e3) {
+        }
+        this.sock = null;
     }
 
     private void feed(byte[] bArr, long j) {

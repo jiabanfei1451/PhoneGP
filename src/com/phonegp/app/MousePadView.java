@@ -86,7 +86,7 @@ public class MousePadView extends View {
         this.stroke.setStrokeWidth(dp(2.0f));
         this.stroke.setColor(-871689696);
         canvas.drawRoundRect(rectF2, f5, f5, this.stroke);
-        if (this.pressed == (!z)) {
+        if (this.pressed == (z ? 0 : 1)) {
             this.fill.setColor(860851711);
             canvas.drawCircle(centerX, centerY, min, this.fill);
         }

@@ -72,6 +72,27 @@
                         </StackPanel>
                     </Border>
 
+                    <!-- 开机自启动（登录前） -->
+                    <Border CornerRadius="12" Background="#14FFFFFF" BorderBrush="#1AFFFFFF" BorderThickness="1" Padding="16">
+                        <StackPanel Spacing="8">
+                            <TextBlock Text="开机自启动" FontSize="13" FontWeight="SemiBold" Foreground="#A6FFFFFF" />
+                            <ToggleSwitch x:Name="BootSwitch" Header="开机就启动（不用输密码，SYSTEM 计划任务）"
+                                          OffContent="关" OnContent="开" Toggled="Boot_Toggled" />
+                            <TextBlock x:Name="BootHint" FontSize="11" Opacity="0.55" TextWrapping="Wrap"
+                                       Text="SYSTEM 级高优先级开机任务：开机 3 秒后就在后台跑，没人登录也先采登录界面（手机上能看能输密码），登录后自动换成用户桌面的投屏窗口。" />
+                            <StackPanel Orientation="Horizontal" Spacing="10" VerticalAlignment="Center">
+                                <TextBlock Text="虚拟显示器" FontSize="13" VerticalAlignment="Center" Foreground="#CCFFFFFF" />
+                                <ComboBox x:Name="VdBox" Width="250" SelectionChanged="Vd_Changed">
+                                    <ComboBoxItem Content="总是创建（默认）" />
+                                    <ComboBoxItem Content="不创建" />
+                                    <ComboBoxItem Content="只在没有物理显示器时创建" />
+                                </ComboBox>
+                            </StackPanel>
+                            <TextBlock x:Name="VdHint" FontSize="11" Opacity="0.55" TextWrapping="Wrap"
+                                       Text="接上虚拟屏后桌面才有可抓的输出（核显/无头机器尤其需要）；软件退出时会把本程序接的虚拟屏自动删掉。核显输出全黑时会自动改用 GDI 抓屏兜底。" />
+                        </StackPanel>
+                    </Border>
+
                     <!-- 运行状态 -->
                     <Border CornerRadius="12" Background="#14FFFFFF" BorderBrush="#1AFFFFFF" BorderThickness="1" Padding="16">
                         <StackPanel Spacing="12">

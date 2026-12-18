@@ -21,6 +21,11 @@ namespace PhoneGp.Desktop
         private readonly List<string> _log = new List<string>();
         private bool _running;
         private Thread _worker;
+        private TrayIcon _tray;
+        private bool _allowClose;
+        private bool _trayOk;
+        private IntPtr _hwnd;
+        private AppWindow _appWindow;
 
         public MainWindow()
         {
@@ -28,14 +33,28 @@ namespace PhoneGp.Desktop
             this.Title = "手机看电脑 · 控制台";
 
             var hwnd = WinRT.Interop.WindowNative.GetWindowHandle(this);
+            _hwnd = hwnd;
             var id = Win32Interop.GetWindowIdFromWindow(hwnd);
             var appWindow = AppWindow.GetFromWindowId(id);
             appWindow.Resize(new SizeInt32(1160, 980));
+            _appWindow = appWindow;
 
-            FfmpegBox.Text = @"D:\PhoneGP\tools\ffmpeg\ffmpeg.exe";
-            AdbBox.Text = @"D:\Tool\AndroidSDK\SDK\platform-tools\adb.exe";
-            ApkBox.Text = @"D:\PhoneGP\apk\PhoneGP.apk";
+            // 托盘：本体常驻任务栏右下角；右键「显示界面 / 退出」，点关闭只是收进托盘
+            _tray = new TrayIcon();
+            _tray.OnShow = () => ShowFromTray();
+            _tray.OnExit = () => ExitApp();
+            _trayOk = _tray.Install(hwnd, "手机看电脑");
+            appWindow.Closing += (s, e) =>
+            {
+                if (_allowClose || !_trayOk) return;
+                e.Cancel = true;
+                HideToTray();
+            };
+
             Cfg.LoadSettings();
+            FfmpegBox.Text = string.IsNullOrWhiteSpace(Cfg.Ffmpeg) ? @"D:\PhoneGP\tools\ffmpeg\ffmpeg.exe" : Cfg.Ffmpeg;
+            AdbBox.Text = string.IsNullOrWhiteSpace(Cfg.Adb) ? @"D:\Tool\AndroidSDK\SDK\platform-tools\adb.exe" : Cfg.Adb;
+            ApkBox.Text = string.IsNullOrWhiteSpace(Cfg.ApkPath) ? @"D:\PhoneGP\apk\PhoneGP.apk" : Cfg.ApkPath;
             string wl = Cfg.Wireless ?? "";
             int colon = wl.LastIndexOf(':');
             if (colon > 0)
@@ -47,10 +66,24 @@ namespace PhoneGp.Desktop
             LinkModeBox.SelectedIndex = modeIdx;
             WlanPanel.Visibility = modeIdx == 1 ? Visibility.Collapsed : Visibility.Visible;
 
+            // 读取上存档的各开关/参数
+            SelectByTag(FpsBox, Cfg.Fps.ToString());
+            SelectByTag(CodecBox, Cfg.Codec);
+            QpSlider.Value = Math.Max(QpSlider.Minimum, Math.Min(QpSlider.Maximum, Cfg.Qp));
+            AudioSwitch.IsOn = Cfg.Audio;
+            NativeSwitch.IsOn = Cfg.Native;
+            AutoEncSwitch.IsOn = Cfg.AutoEnc;
+            MouseSwitch.IsOn = Cfg.DrawMouse;
+            LaunchSwitch.IsOn = Cfg.Launch;
+            InstallSwitch.IsOn = Cfg.InstallApk;
+            VdBox.SelectedIndex = Cfg.VdMode == "never" ? 1 : Cfg.VdMode == "auto" ? 2 : 0;
+            HotSlider.Value = Math.Max(HotSlider.Minimum, Math.Min(HotSlider.Maximum, Cfg.GpuHot));
+            CoolSlider.Value = Math.Max(CoolSlider.Minimum, Math.Min(CoolSlider.Maximum, Cfg.GpuCool));
+
             // 先探测有没有 Intel 核显 / 驱动，再决定「核显兜底」能不能点
             Engine.ProbeHardware();
             IgpuSwitch.IsEnabled = Cfg.IgpuAvailable;
-            IgpuSwitch.IsOn = Cfg.IgpuAvailable;
+            IgpuSwitch.IsOn = Cfg.IgpuAvailable && Cfg.PreferIgpu;
             if (Cfg.IgpuAvailable)
                 GpuStatus.Text = "显卡：" + Engine.HardwareSummary() + "\n核显兜底可用（独显忙时切 QSV）";
             else
@@ -61,6 +94,7 @@ namespace PhoneGp.Desktop
             Closed += (s, e) =>
             {
                 StopEngine();
+                try { if (_tray != null) { _tray.Remove(); _tray = null; } } catch { }
                 if (_speakerMode && _prevDefault != null)
                 {
                     try { DefaultAudioDevice.SetDefaultRender(_prevDefault); } catch { }
@@ -119,18 +153,240 @@ namespace PhoneGp.Desktop
 
             _ = RefreshAudioSourcesAsync();
 
-            // 命令行开关：-Start / --start / /start / -auto 都在启动后自动开始投屏
+            // 命令行开关：-Start / --start / /start / -auto 都在启动后自动开始投屏；-tray 表示开完直接收进托盘
             bool autoStart = false;
+            bool trayMode = false;
             foreach (var a in Environment.GetCommandLineArgs())
             {
                 string s = a.TrimStart('-', '/').ToLowerInvariant();
                 if (s == "start" || s == "auto" || s == "autostart") autoStart = true;
+                if (s == "tray" || s == "min") trayMode = true;
             }
             if (autoStart)
             {
                 Append("命令行参数 -Start：启动后自动开始投屏");
                 StartBtn.Loaded += (s, e) => { Start_Click(null, null); };
             }
+            if (trayMode)
+            {
+                StartBtn.Loaded += (s, e) =>
+                {
+                    var t = new DispatcherTimer { Interval = TimeSpan.FromMilliseconds(900) };
+                    t.Tick += (s2, e2) => { t.Stop(); HideToTray(); };
+                    t.Start();
+                };
+            }
+
+            _uiReady = true;
+            WirePersistence();
+            Append(_trayOk ? "托盘图标已添加：右键图标可选「显示界面 / 退出」" : "托盘图标添加失败（关窗口会直接退出）");
+
+            // 开机自启的真实状态以计划任务为准（注册成功=开，删掉=关）
+            try
+            {
+                bool inst = BootStart.IsInstalled();
+                _bootBusy = true;
+                BootSwitch.IsOn = inst;
+                _bootBusy = false;
+                BootHint.Text = inst
+                    ? "已注册计划任务「" + BootStart.TaskName + "」：开机即运行，不用登录"
+                    : "未开启。开启后会注册 SYSTEM 级开机任务，开机 3 秒后就在后台跑起来。";
+            }
+            catch { }
+            _bootReady = true;
+        }
+
+        bool _bootReady;
+        bool _bootBusy;
+
+        // ---------------- 托盘 ----------------
+        void HideToTray()
+        {
+            try { _appWindow.Hide(); } catch { }
+        }
+
+        void ShowFromTray()
+        {
+            try
+            {
+                _appWindow.Show();
+                Activate();
+                SetForegroundWindow(_hwnd);
+            }
+            catch { }
+        }
+
+        void ExitApp()
+        {
+            _allowClose = true;
+            try { if (_tray != null) { _tray.Remove(); _tray = null; } } catch { }
+            try { Close(); } catch { }
+        }
+
+        [System.Runtime.InteropServices.DllImport("user32.dll")]
+        static extern bool SetForegroundWindow(IntPtr hWnd);
+
+        /// <summary>虚拟显示器策略改了：投屏中就把当前那块跟着接上/拔掉。</summary>
+        private async void Vd_Changed(object sender, SelectionChangedEventArgs e)
+        {
+            if (!_uiReady) return;
+            SaveUiSafe();
+            string mode = Cfg.VdMode;
+            VdHint.Text = mode == "never"
+                ? "不创建虚拟屏：只适合有真显示器、采集正常的机器。"
+                : mode == "auto"
+                ? "只在没有物理显示器时才接一块虚拟屏（有真显示器时不动它）。"
+                : "不管有没有物理显示器都会接一块虚拟屏，采集永远有真实输出可抓（核显/无头机器最稳）。";
+            if (Engine.Running)
+            {
+                if (mode == "never")
+                {
+                    string d = await Task.Run(() => DisplaySetup.DetachIfCreated());
+                    Append("显示器 : " + d);
+                }
+                else
+                {
+                    string msg = await Task.Run(() => DisplaySetup.Ensure(12000, mode == "always"));
+                    Append("显示器 : " + msg);
+                }
+            }
+            else if (mode == "never")
+            {
+                // 没在投屏也把本程序之前接的虚拟屏撤掉
+                string d = await Task.Run(() => DisplaySetup.DetachIfCreated());
+                Append("显示器 : " + d);
+            }
+        }
+
+        private async void Boot_Toggled(object sender, RoutedEventArgs e)
+        {
+            if (!_bootReady || _bootBusy) return;
+            bool want = BootSwitch.IsOn;
+            if (want && !BootStart.IsAdmin())
+            {
+                _bootBusy = true;
+                BootSwitch.IsOn = false;
+                _bootBusy = false;
+                await ShowError("需要管理员权限",
+                    "注册开机自启（SYSTEM 级计划任务）必须管理员身份。\n\n" +
+                    "请关掉窗口，右键 PhoneGP.Desktop.exe →「以管理员身份运行」，再打开这个开关。");
+                return;
+            }
+
+            _bootBusy = true;
+            BootSwitch.IsEnabled = false;
+            SetStatus(want ? "注册开机自启…" : "取消开机自启…", Color.FromArgb(255, 214, 158, 46));
+            string cli = Path.Combine(AppContext.BaseDirectory, "PhoneGp.Cli.exe");
+            string msg = await Task.Run(() => want
+                ? (File.Exists(cli) ? BootStart.Create(cli, "--bootwatch") : "找不到 PhoneGp.Cli.exe：" + cli)
+                : BootStart.Delete());
+            Append(msg);
+            bool ok = msg.Contains("已注册") || msg.Contains("已取消");
+                BootHint.Text = want
+                ? (ok ? "开机自启已开启（高优先级，开机 3 秒后）：登录会话一出现就拉起投屏并开始投屏"
+                      : "没注册成功，看左边日志里的原因")
+                : (ok ? "已关闭开机自启" : "没关掉，看左边日志里的原因");
+            if (!ok)
+            {
+                _bootBusy = true;
+                BootSwitch.IsOn = !want;
+                _bootBusy = false;
+            }
+            BootSwitch.IsEnabled = true;
+            SetStatus(ok ? (want ? "已开启开机自启" : "已关闭开机自启") : msg,
+                ok ? Color.FromArgb(255, 82, 196, 126) : Color.FromArgb(255, 226, 106, 106));
+            _bootBusy = false;
+        }
+
+        bool _uiReady;
+
+        static void SelectByTag(ComboBox box, string tag)
+        {
+            if (box == null || tag == null) return;
+            for (int i = 0; i < box.Items.Count; i++)
+            {
+                var it = box.Items[i] as ComboBoxItem;
+                if (it != null && string.Equals((string)it.Tag, tag, StringComparison.OrdinalIgnoreCase))
+                {
+                    box.SelectedIndex = i;
+                    return;
+                }
+            }
+        }
+
+        void WirePersistence()
+        {
+            FpsBox.SelectionChanged += (s, e) => SaveUiSafe();
+            CodecBox.SelectionChanged += (s, e) => SaveUiSafe();
+            QpSlider.ValueChanged += (s, e) => SaveUiSafe();
+            AudioSwitch.Toggled += (s, e) => SaveUiSafe();
+            NativeSwitch.Toggled += (s, e) => SaveUiSafe();
+            AutoEncSwitch.Toggled += (s, e) => SaveUiSafe();
+            IgpuSwitch.Toggled += (s, e) => SaveUiSafe();
+            MouseSwitch.Toggled += (s, e) => SaveUiSafe();
+            LaunchSwitch.Toggled += (s, e) => SaveUiSafe();
+            InstallSwitch.Toggled += (s, e) => SaveUiSafe();
+            VdBox.SelectionChanged += (s, e) => { };
+            HotSlider.ValueChanged += (s, e) => SaveUiSafe();
+            CoolSlider.ValueChanged += (s, e) => SaveUiSafe();
+            FfmpegBox.TextChanged += (s, e) => SaveUiSafe();
+            AdbBox.TextChanged += (s, e) => SaveUiSafe();
+            ApkBox.TextChanged += (s, e) => SaveUiSafe();
+            WlanIpBox.TextChanged += (s, e) => SaveUiSafe();
+            WlanPortBox.TextChanged += (s, e) => SaveUiSafe();
+            LinkModeBox.SelectionChanged += (s, e) => SaveUiSafe();
+            PcmSwitch.Toggled += (s, e) => SaveUiSafe();
+            AudioRateBox.SelectionChanged += (s, e) => SaveUiSafe();
+            AudioKbpsBox.SelectionChanged += (s, e) => SaveUiSafe();
+        }
+
+        void SaveUiSafe()
+        {
+            if (!_uiReady) return;
+            SyncConfigFromUi();
+            Cfg.SaveSettings();
+        }
+
+        /// <summary>把界面上的开关/参数写回 Cfg（只读控件，不启动引擎）。</summary>
+        void SyncConfigFromUi()
+        {
+            try
+            {
+                Cfg.Ffmpeg = FfmpegBox.Text.Trim();
+                Cfg.Adb = AdbBox.Text.Trim();
+                Cfg.ApkPath = ApkBox.Text.Trim();
+                var fpsItem = FpsBox.SelectedItem as ComboBoxItem;
+                if (fpsItem != null) Cfg.Fps = int.Parse(fpsItem.Tag.ToString());
+                var codecItem = CodecBox.SelectedItem as ComboBoxItem;
+                if (codecItem != null) Cfg.Codec = codecItem.Tag.ToString();
+                Cfg.Qp = (int)QpSlider.Value;
+                Cfg.QpP = Math.Min(51, Cfg.Qp + 2);
+                Cfg.Audio = AudioSwitch.IsOn;
+                Cfg.AudioMode = PcmSwitch.IsOn ? "pcm" : "aac";
+                var rateItem = AudioRateBox.SelectedItem as ComboBoxItem;
+                if (rateItem != null) Cfg.AudioMaxRate = int.Parse(rateItem.Tag.ToString());
+                var kbpsItem = AudioKbpsBox.SelectedItem as ComboBoxItem;
+                if (kbpsItem != null) Cfg.AudioMaxKbps = int.Parse(kbpsItem.Tag.ToString());
+                if (!_fillingAudio && AudioSourceBox.SelectedItem is ComboBoxItem asrc)
+                    Cfg.AudioDevice = (string)asrc.Tag;
+                Cfg.Native = NativeSwitch.IsOn;
+                Cfg.AutoEnc = AutoEncSwitch.IsOn;
+                Cfg.PreferIgpu = IgpuSwitch.IsOn;
+                Cfg.DrawMouse = MouseSwitch.IsOn;
+                Cfg.Launch = LaunchSwitch.IsOn;
+                Cfg.InstallApk = InstallSwitch.IsOn;
+                Cfg.VdMode = VdBox.SelectedIndex == 1 ? "never" : VdBox.SelectedIndex == 2 ? "auto" : "always";
+                Cfg.GpuHot = (int)HotSlider.Value;
+                Cfg.GpuCool = (int)CoolSlider.Value;
+
+                Cfg.LinkMode = LinkModeBox.SelectedIndex == 1 ? "usb"
+                    : LinkModeBox.SelectedIndex == 2 ? "wireless" : "auto";
+                string ip = (WlanIpBox.Text ?? "").Trim();
+                string port = (WlanPortBox.Text ?? "").Trim();
+                if (ip.Length == 0) Cfg.Wireless = "";
+                else if (port.Length > 0) Cfg.Wireless = ip + ":" + port;
+            }
+            catch { }
         }
 
         DispatcherTimer _gpuTimer;
@@ -180,6 +436,7 @@ namespace PhoneGp.Desktop
             if (it == null) return;
             Cfg.AudioDevice = (string)it.Tag;
             Cfg.AudioDirty = true;
+            Cfg.SaveSettings();
             Append("音频采集源 → " + it.Content);
         }
 
@@ -275,6 +532,8 @@ namespace PhoneGp.Desktop
                 Cfg.AudioDirty = true;
                 SelectAudioSource(capture.Id);
                 _speakerMode = true;
+                Cfg.SpeakerVirtual = true;
+                Cfg.SaveSettings();
                 SpeakerHint.Text = "系统声音只走手机（电脑静音）。关闭窗口会自动恢复：" + (_prevDefault ?? "原扬声器");
                 Append("声音输出 → 虚拟音响（" + render.Name + "），采集 " + capture.Name);
             }
@@ -288,6 +547,8 @@ namespace PhoneGp.Desktop
                 Cfg.AudioDirty = true;
                 SelectAudioSource("");
                 _speakerMode = false;
+                Cfg.SpeakerVirtual = false;
+                Cfg.SaveSettings();
                 SpeakerHint.Text = ok
                     ? "系统声音回电脑扬声器，手机同时能听到（走回环采集）"
                     : "没记住原设备，请到 Windows 声音设置里手动选回扬声器";
@@ -479,8 +740,8 @@ namespace PhoneGp.Desktop
                 return;
             }
 
+            SyncConfigFromUi();
             Cfg.Ffmpeg = ffmpeg;
-            Cfg.Adb = AdbBox.Text.Trim();
             int linkIdx = LinkModeBox.SelectedIndex;
             if (linkIdx == 2)
             {
@@ -508,17 +769,6 @@ namespace PhoneGp.Desktop
             }
             Cfg.SaveSettings();
             Cfg.Apk = InstallSwitch.IsOn ? ApkBox.Text.Trim() : null;
-            Cfg.Fps = int.Parse(((ComboBoxItem)FpsBox.SelectedItem).Tag.ToString());
-            Cfg.Qp = (int)QpSlider.Value;
-            Cfg.QpP = Cfg.Qp + 2;
-            Cfg.Codec = ((ComboBoxItem)CodecBox.SelectedItem).Tag.ToString();
-            Cfg.Audio = AudioSwitch.IsOn;
-            Cfg.AudioDevice = Cfg.AudioDevice ?? "";
-            Cfg.Native = NativeSwitch.IsOn;
-            Cfg.AutoEnc = AutoEncSwitch.IsOn;
-            Cfg.PreferIgpu = IgpuSwitch.IsOn;
-            Cfg.DrawMouse = MouseSwitch.IsOn;
-            Cfg.Launch = LaunchSwitch.IsOn;
             Cfg.NoAdb = false;
 
             _running = true;
@@ -551,6 +801,13 @@ namespace PhoneGp.Desktop
             Engine.Running = false;
             var w = _worker;
             if (w != null && w.IsAlive) w.Join(4000);
+            // 退出时把本程序接的那块虚拟屏删掉（别把机器的显示拓扑留在奇怪状态）
+            try
+            {
+                string d = DisplaySetup.DetachIfCreated();
+                if (!d.Contains("没有")) Append("显示器 : " + d);
+            }
+            catch { }
         }
 
         private void SetInputsEnabled(bool on)

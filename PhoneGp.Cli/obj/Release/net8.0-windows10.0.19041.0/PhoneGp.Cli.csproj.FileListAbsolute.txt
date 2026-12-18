@@ -18,3 +18,4 @@ D:\PhoneGP\desktop\PhoneGp.Cli\obj\Release\net8.0-windows10.0.19041.0\refint\Pho
 D:\PhoneGP\desktop\PhoneGp.Cli\obj\Release\net8.0-windows10.0.19041.0\PhoneGp.Cli.pdb
 D:\PhoneGP\desktop\PhoneGp.Cli\obj\Release\net8.0-windows10.0.19041.0\PhoneGp.Cli.genruntimeconfig.cache
 D:\PhoneGP\desktop\PhoneGp.Cli\obj\Release\net8.0-windows10.0.19041.0\ref\PhoneGp.Cli.dll
+D:\PhoneGP\desktop\PhoneGp.Cli\obj\Release\net8.0-windows10.0.19041.0\PhoneGp.Cli.sourcelink.json

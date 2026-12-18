@@ -1,0 +1,5 @@
+D:\PhoneGP\desktop\PhoneGp.Core\bin\Release\net8.0-windows10.0.19041.0\win-x64\publish\PhoneGp.Core.dll
+D:\PhoneGP\desktop\PhoneGp.Core\bin\Release\net8.0-windows10.0.19041.0\win-x64\publish\PhoneGp.Core.deps.json
+D:\PhoneGP\desktop\PhoneGp.Core\bin\Release\net8.0-windows10.0.19041.0\win-x64\publish\PhoneGp.Core.pdb
+D:\PhoneGP\desktop\PhoneGp.Core\bin\Release\net8.0-windows10.0.19041.0\win-x64\publish\Microsoft.Windows.SDK.NET.dll
+D:\PhoneGP\desktop\PhoneGp.Core\bin\Release\net8.0-windows10.0.19041.0\win-x64\publish\WinRT.Runtime.dll

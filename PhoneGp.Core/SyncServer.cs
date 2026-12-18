@@ -6,6 +6,7 @@ using System.Threading;
 
 namespace PhoneGP.Core
 {
+    
     // 时钟对齐：手机连上 9004 发 8 字节本机毫秒，服务端原样回声 + 8 字节服务端毫秒。
     // 手机据 RTT 算出时钟偏移，从而能用每帧时间戳实时显示端到端延迟。
     internal class SyncServer

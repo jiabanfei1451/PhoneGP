@@ -28,8 +28,8 @@
             <Border Grid.Column="1" CornerRadius="16" Background="#14FFFFFF" BorderBrush="#1AFFFFFF"
                     BorderThickness="1" Padding="14,7" VerticalAlignment="Center">
                 <StackPanel Orientation="Horizontal" Spacing="8">
-                    <Ellipse x:ConnectionId='46' x:Name="StatusDot" Width="9" Height="9" Fill="#666666" VerticalAlignment="Center" />
-                    <TextBlock x:ConnectionId='47' x:Name="StatusText" Text="未开始" FontSize="13" Foreground="#D9FFFFFF" VerticalAlignment="Center" />
+                    <Ellipse x:ConnectionId='57' x:Name="StatusDot" Width="9" Height="9" Fill="#666666" VerticalAlignment="Center" />
+                    <TextBlock x:ConnectionId='58' x:Name="StatusText" Text="未开始" FontSize="13" Foreground="#D9FFFFFF" VerticalAlignment="Center" />
                 </StackPanel>
             </Border>
         </Grid>
@@ -44,6 +44,48 @@
             <ScrollViewer Grid.Column="0" VerticalScrollBarVisibility="Auto"
                           HorizontalScrollMode="Disabled" HorizontalScrollBarVisibility="Disabled">
                 <StackPanel Spacing="12">
+
+                    <!-- 连接方式（USB / 无线调试） -->
+                    <Border CornerRadius="12" Background="#14FFFFFF" BorderBrush="#1AFFFFFF" BorderThickness="1" Padding="16">
+                        <StackPanel Spacing="8">
+                            <TextBlock Text="连接方式" FontSize="13" FontWeight="SemiBold" Foreground="#A6FFFFFF" />
+                            <ComboBox x:ConnectionId='52' x:Name="LinkModeBox" HorizontalAlignment="Stretch"                                    >
+                                <ComboBoxItem Content="自动（USB 优先）" />
+                                <ComboBoxItem Content="USB 连接（数据线）" />
+                                <ComboBoxItem Content="无线连接（Wi-Fi 调试）" />
+                            </ComboBox>
+                            <StackPanel x:ConnectionId='53' x:Name="WlanPanel" Spacing="8">
+                                <Grid ColumnSpacing="8">
+                                    <Grid.ColumnDefinitions>
+                                        <ColumnDefinition Width="*" />
+                                        <ColumnDefinition Width="90" />
+                                        <ColumnDefinition Width="Auto" />
+                                    </Grid.ColumnDefinitions>
+                                    <TextBox x:ConnectionId='54' x:Name="WlanIpBox" FontSize="13" PlaceholderText="手机 IP，如 192.168.1.99" />
+                                    <TextBox x:ConnectionId='55' x:Name="WlanPortBox" Grid.Column="1" FontSize="13" PlaceholderText="端口" />
+                                    <Button x:ConnectionId='56' x:Name="WirelessBtn" Grid.Column="2" Content="连接无线"                       
+                                            FontSize="12" Padding="14,6" />
+                                </Grid>
+                                <TextBlock FontSize="11" Opacity="0.55" TextWrapping="Wrap"
+                                           Text="IP 和端口在手机「无线调试」界面里看；改完端口点「连接无线」。开始投屏会自动复用这个地址。" />
+                            </StackPanel>
+                        </StackPanel>
+                    </Border>
+
+                    <!-- 开机自启动（登录前） -->
+                    <Border CornerRadius="12" Background="#14FFFFFF" BorderBrush="#1AFFFFFF" BorderThickness="1" Padding="16">
+                        <StackPanel Spacing="8">
+                            <TextBlock Text="开机自启动" FontSize="13" FontWeight="SemiBold" Foreground="#A6FFFFFF" />
+                            <ToggleSwitch x:ConnectionId='49' x:Name="BootSwitch" Header="开机就启动（不用输密码，SYSTEM 计划任务）"
+                                          OffContent="关" OnContent="开"                        />
+                            <TextBlock x:ConnectionId='50' x:Name="BootHint" FontSize="11" Opacity="0.55" TextWrapping="Wrap"
+                                       Text="SYSTEM 级高优先级开机任务：开机 3 秒后就在后台跑，没人登录也先采登录界面（手机上能看能输密码），登录后自动换成用户桌面的投屏窗口。" />
+                            <ToggleSwitch x:ConnectionId='51' x:Name="VdSwitch" Header="没有显示器时自动接虚拟显示器（headless 用）"
+                                          OffContent="关" OnContent="开" />
+                            <TextBlock FontSize="11" Opacity="0.55" TextWrapping="Wrap"
+                                       Text="开机/无显示器时先接一块虚拟屏，手机连上后才有画面可抓；有真显示器时不会动它。" />
+                        </StackPanel>
+                    </Border>
 
                     <!-- 运行状态 -->
                     <Border CornerRadius="12" Background="#14FFFFFF" BorderBrush="#1AFFFFFF" BorderThickness="1" Padding="16">
@@ -63,35 +105,35 @@
 
                                 <StackPanel Grid.Row="0" Grid.Column="0" Spacing="2">
                                     <TextBlock Text="手机连接" FontSize="11" Foreground="#66FFFFFF" />
-                                    <TextBlock x:ConnectionId='45' x:Name="ValClients" Text="0" FontSize="20" FontWeight="SemiBold" Foreground="#F2FFFFFF" />
+                                    <TextBlock x:ConnectionId='48' x:Name="ValClients" Text="0" FontSize="20" FontWeight="SemiBold" Foreground="#F2FFFFFF" />
                                 </StackPanel>
                                 <StackPanel Grid.Row="0" Grid.Column="1" Spacing="2">
                                     <TextBlock Text="帧率" FontSize="11" Foreground="#66FFFFFF" />
-                                    <TextBlock x:ConnectionId='44' x:Name="ValFps" Text="—" FontSize="20" FontWeight="SemiBold" Foreground="#F2FFFFFF" />
+                                    <TextBlock x:ConnectionId='47' x:Name="ValFps" Text="—" FontSize="20" FontWeight="SemiBold" Foreground="#F2FFFFFF" />
                                 </StackPanel>
                                 <StackPanel Grid.Row="1" Grid.Column="0" Spacing="2">
                                     <TextBlock Text="码率" FontSize="11" Foreground="#66FFFFFF" />
-                                    <TextBlock x:ConnectionId='43' x:Name="ValKbps" Text="—" FontSize="20" FontWeight="SemiBold" Foreground="#F2FFFFFF" />
+                                    <TextBlock x:ConnectionId='46' x:Name="ValKbps" Text="—" FontSize="20" FontWeight="SemiBold" Foreground="#F2FFFFFF" />
                                 </StackPanel>
                                 <StackPanel Grid.Row="1" Grid.Column="1" Spacing="2">
                                     <TextBlock Text="丢帧" FontSize="11" Foreground="#66FFFFFF" />
-                                    <TextBlock x:ConnectionId='42' x:Name="ValDropped" Text="0" FontSize="20" FontWeight="SemiBold" Foreground="#F2FFFFFF" />
+                                    <TextBlock x:ConnectionId='45' x:Name="ValDropped" Text="0" FontSize="20" FontWeight="SemiBold" Foreground="#F2FFFFFF" />
                                 </StackPanel>
                                 <StackPanel Grid.Row="2" Grid.Column="0" Spacing="2">
                                     <TextBlock Text="音频" FontSize="11" Foreground="#66FFFFFF" />
-                                    <TextBlock x:ConnectionId='41' x:Name="ValAudio" Text="—" FontSize="20" FontWeight="SemiBold" Foreground="#F2FFFFFF" />
+                                    <TextBlock x:ConnectionId='44' x:Name="ValAudio" Text="—" FontSize="13" FontWeight="SemiBold" Foreground="#F2FFFFFF" TextTrimming="CharacterEllipsis" />
                                 </StackPanel>
                                 <StackPanel Grid.Row="2" Grid.Column="1" Spacing="2">
                                     <TextBlock Text="已发送" FontSize="11" Foreground="#66FFFFFF" />
-                                    <TextBlock x:ConnectionId='40' x:Name="ValTotal" Text="0 MB" FontSize="20" FontWeight="SemiBold" Foreground="#F2FFFFFF" />
+                                    <TextBlock x:ConnectionId='43' x:Name="ValTotal" Text="0 MB" FontSize="20" FontWeight="SemiBold" Foreground="#F2FFFFFF" />
                                 </StackPanel>
                                 <StackPanel Grid.Row="3" Grid.Column="0" Spacing="2">
                                     <TextBlock Text="延迟（手机端到端）" FontSize="11" Foreground="#66FFFFFF" />
-                                    <TextBlock x:ConnectionId='39' x:Name="ValLatency" Text="—" FontSize="20" FontWeight="SemiBold" Foreground="#F2FFFFFF" />
+                                    <TextBlock x:ConnectionId='42' x:Name="ValLatency" Text="—" FontSize="20" FontWeight="SemiBold" Foreground="#F2FFFFFF" />
                                 </StackPanel>
                                 <StackPanel Grid.Row="3" Grid.Column="1" Spacing="2">
                                     <TextBlock Text="网络 RTT" FontSize="11" Foreground="#66FFFFFF" />
-                                    <TextBlock x:ConnectionId='38' x:Name="ValRtt" Text="—" FontSize="20" FontWeight="SemiBold" Foreground="#F2FFFFFF" />
+                                    <TextBlock x:ConnectionId='41' x:Name="ValRtt" Text="—" FontSize="20" FontWeight="SemiBold" Foreground="#F2FFFFFF" />
                                 </StackPanel>
                             </Grid>
                         </StackPanel>
@@ -107,6 +149,41 @@
                             </ComboBox>
                             <TextBlock x:ConnectionId='37' x:Name="SpeakerHint" FontSize="11" Opacity="0.55" TextWrapping="Wrap"
                                        Text="选「虚拟音响」会把系统默认输出切到虚拟声卡，关掉窗口自动切回扬声器。" />
+
+                            <Grid ColumnSpacing="10" RowSpacing="8" Margin="0,4,0,0">
+                                <Grid.ColumnDefinitions>
+                                    <ColumnDefinition Width="*" />
+                                    <ColumnDefinition Width="*" />
+                                </Grid.ColumnDefinitions>
+                                <Grid.RowDefinitions>
+                                    <RowDefinition Height="Auto" />
+                                    <RowDefinition Height="Auto" />
+                                </Grid.RowDefinitions>
+                                <StackPanel Spacing="4">
+                                    <TextBlock Text="音频模式（投屏中可改）" FontSize="11" Opacity="0.6" />
+                                    <ToggleSwitch x:ConnectionId='40' x:Name="PcmSwitch" OnContent="PCM · 最低延迟" OffContent="AAC · 省带宽"
+                                                  HorizontalAlignment="Left" IsOn="True"                       />
+                                </StackPanel>
+                                <StackPanel Grid.Column="1" Spacing="4">
+                                    <TextBlock Text="最大采样率" FontSize="11" Opacity="0.6" />
+                                    <ComboBox x:ConnectionId='39' x:Name="AudioRateBox" HorizontalAlignment="Stretch"                                     >
+                                        <ComboBoxItem Content="自动（跟随设备）" Tag="0" />
+                                        <ComboBoxItem Content="44.1 kHz" Tag="44100" />
+                                        <ComboBoxItem Content="48 kHz" Tag="48000" />
+                                        <ComboBoxItem Content="96 kHz" Tag="96000" />
+                                        <ComboBoxItem Content="192 kHz" Tag="192000" />
+                                    </ComboBox>
+                                </StackPanel>
+                                <StackPanel Grid.Row="1" Spacing="4">
+                                    <TextBlock Text="最大码率（AAC）" FontSize="11" Opacity="0.6" />
+                                    <ComboBox x:ConnectionId='38' x:Name="AudioKbpsBox" HorizontalAlignment="Stretch"                                     >
+                                        <ComboBoxItem Content="128 kbps" Tag="128" />
+                                        <ComboBoxItem Content="192 kbps" Tag="192" />
+                                        <ComboBoxItem Content="256 kbps" Tag="256" />
+                                        <ComboBoxItem Content="320 kbps" Tag="320" />
+                                    </ComboBox>
+                                </StackPanel>
+                            </Grid>
                         </StackPanel>
                     </Border>
 
@@ -143,7 +220,7 @@
                                     <TextBlock x:ConnectionId='33' x:Name="QpText" Text="QP 22" FontSize="12" Foreground="#8CFFFFFF"
                                                HorizontalAlignment="Right" />
                                 </Grid>
-                                <Slider x:ConnectionId='32' x:Name="QpSlider" Minimum="18" Maximum="30" Value="22" StepFrequency="1"
+                                <Slider x:ConnectionId='32' x:Name="QpSlider" Minimum="1" Maximum="30" Value="22" StepFrequency="1"
                                                                        />
                             </StackPanel>
 

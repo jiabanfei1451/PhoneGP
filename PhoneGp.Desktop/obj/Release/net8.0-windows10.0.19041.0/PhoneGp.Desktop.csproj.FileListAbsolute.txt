@@ -92,3 +92,4 @@ D:\PhoneGP\desktop\PhoneGp.Desktop\obj\Release\net8.0-windows10.0.19041.0\pri.re
 D:\PhoneGP\desktop\PhoneGp.Desktop\obj\Release\net8.0-windows10.0.19041.0\qualifiers.txt
 D:\PhoneGP\desktop\PhoneGp.Desktop\obj\Release\net8.0-windows10.0.19041.0\qualifiers.txt.intermediate
 D:\PhoneGP\desktop\PhoneGp.Desktop\obj\Release\net8.0-windows10.0.19041.0\MultipleQualifiersPerDimensionFound.txt
+D:\PhoneGP\desktop\PhoneGp.Desktop\obj\Release\net8.0-windows10.0.19041.0\PhoneGp.Desktop.sourcelink.json

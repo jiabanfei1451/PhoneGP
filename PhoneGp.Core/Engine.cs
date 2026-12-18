@@ -1,4 +1,4 @@
-using System;
+﻿using System;
 using System.Collections.Generic;
 using System.Diagnostics;
 using System.IO;
@@ -31,6 +31,18 @@ namespace PhoneGP.Core
         public static string AudioDevice = "";   // 空 = 默认播放设备的回环；否则是某个端点 id（虚拟声卡就选 CABLE Output）
         public static volatile bool AudioDirty;  // 采集源改了，让看门狗把音频链重拉一遍
         public static bool Launch = false;
+        public static bool InstallApk = false;          // 启动前安装 APK
+        // 虚拟显示器策略：always = 不管有没有物理显示器都接一块（默认）；never = 不接；auto = 只在没有物理显示器时接
+        public static string VdMode = "always";
+        public static bool AutoVirtualDisplay
+        {
+            get { return VdMode != "never"; }
+            set { VdMode = value ? "always" : "never"; }
+        }
+        public static string ApkPath = @"D:\PhoneGP\apk\PhoneGP.apk";
+        public static bool SpeakerVirtual = false;      // 声音输出：虚拟声卡
+        public static bool SettingsLoaded = false;
+        public static bool FromArgs = false;            // 命令行显式传参后不再用存档覆盖
         public static string Apk = null;
         public static bool InstallOnly = false;
         public static bool NoAdb = false;
@@ -65,33 +77,68 @@ namespace PhoneGP.Core
         {
             get
             {
+                if (SettingsOverride != null) return SettingsOverride;
                 return Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.ApplicationData),
                     "PhoneGP", "settings.ini");
             }
         }
 
-        /// <summary>读取上次保存的无线调试地址（不覆盖命令行显式传入的值）。</summary>
+        /// <summary>SYSTEM 身份的登录界面采集进程用它去读某个用户的存档。</summary>
+        public static string SettingsOverride = null;
+
+        /// <summary>读取上次保存的全部开关/参数（先加载，再用命令行覆盖）。</summary>
         public static void LoadSettings()
         {
             try
             {
+                SettingsLoaded = true;
                 if (!File.Exists(SettingsFile)) return;
                 foreach (string raw in File.ReadAllLines(SettingsFile))
                 {
                     string l = raw.Trim();
-                    if (l.StartsWith("wireless="))
+                    int eq = l.IndexOf('=');
+                    if (eq <= 0) continue;
+                    string k = l.Substring(0, eq).Trim().ToLowerInvariant();
+                    string v = l.Substring(eq + 1).Trim();
+                    switch (k)
                     {
-                        string v = l.Substring(9).Trim();
-                        if (Wireless.Length == 0) Wireless = v;
-                    }
-                    else if (l.StartsWith("mode="))
-                    {
-                        string v = l.Substring(5).Trim().ToLowerInvariant();
-                        if (v == "auto" || v == "usb" || v == "wireless") LinkMode = v;
+                        case "mode": if (v == "auto" || v == "usb" || v == "wireless") LinkMode = v; break;
+                        case "wireless": Wireless = v; break;
+                        case "fps": Fps = Math.Max(10, Math.Min(240, I(v, Fps))); break;
+                        case "qp": Qp = Math.Max(1, Math.Min(51, I(v, Qp))); QpP = Math.Min(51, Qp + 2); break;
+                        case "codec": if (v == "h264" || v == "hevc") Codec = v; break;
+                        case "audio": Audio = B(v, Audio); break;
+                        case "audio_mode": if (v == "pcm" || v == "aac") AudioMode = v; break;
+                        case "audio_rate": AudioMaxRate = I(v, AudioMaxRate); break;
+                        case "audio_kbps": AudioMaxKbps = I(v, AudioMaxKbps); break;
+                        case "audio_device": AudioDevice = v; break;
+                        case "native": Native = B(v, Native); break;
+                        case "auto_enc": AutoEnc = B(v, AutoEnc); break;
+                        case "prefer_igpu": PreferIgpu = B(v, PreferIgpu); break;
+                        case "draw_mouse": DrawMouse = B(v, DrawMouse); break;
+                        case "launch": Launch = B(v, Launch); break;
+                        case "install": InstallApk = B(v, InstallApk); break;
+                        case "virtual_display": VdMode = B(v, true) ? "always" : "never"; break;
+                        case "virtual_display_mode": if (v == "always" || v == "never" || v == "auto") VdMode = v; break;
+                        case "ffmpeg": Ffmpeg = v; break;
+                        case "adb": Adb = v; break;
+                        case "apk": ApkPath = v; break;
+                        case "gpu_hot": GpuHot = Math.Max(10, Math.Min(99, I(v, GpuHot))); break;
+                        case "gpu_cool": GpuCool = Math.Max(5, Math.Min(95, I(v, GpuCool))); break;
+                        case "speaker_virtual": SpeakerVirtual = B(v, SpeakerVirtual); break;
                     }
                 }
             }
             catch { }
+        }
+
+        static int I(string s, int def) { int x; return int.TryParse(s, out x) ? x : def; }
+        static bool B(string s, bool def)
+        {
+            s = (s ?? "").Trim().ToLowerInvariant();
+            if (s == "1" || s == "true" || s == "on") return true;
+            if (s == "0" || s == "false" || s == "off") return false;
+            return def;
         }
 
         public static void SaveSettings()
@@ -100,7 +147,33 @@ namespace PhoneGP.Core
             {
                 string dir = Path.GetDirectoryName(SettingsFile);
                 if (!Directory.Exists(dir)) Directory.CreateDirectory(dir);
-                File.WriteAllText(SettingsFile, "mode=" + (LinkMode ?? "auto") + "\r\nwireless=" + (Wireless ?? "") + "\r\n");
+                var sb = new StringBuilder();
+                void W(string k, string v) { sb.Append(k).Append('=').AppendLine(v ?? ""); }
+                W("mode", LinkMode);
+                W("wireless", Wireless);
+                W("fps", Fps.ToString());
+                W("qp", Qp.ToString());
+                W("codec", Codec);
+                W("audio", Audio ? "1" : "0");
+                W("audio_mode", AudioMode);
+                W("audio_rate", AudioMaxRate.ToString());
+                W("audio_kbps", AudioMaxKbps.ToString());
+                W("audio_device", AudioDevice);
+                W("native", Native ? "1" : "0");
+                W("auto_enc", AutoEnc ? "1" : "0");
+                W("prefer_igpu", PreferIgpu ? "1" : "0");
+                W("draw_mouse", DrawMouse ? "1" : "0");
+                W("launch", Launch ? "1" : "0");
+                W("install", InstallApk ? "1" : "0");
+                W("virtual_display", VdMode == "never" ? "0" : "1");
+                W("virtual_display_mode", VdMode);
+                W("ffmpeg", Ffmpeg);
+                W("adb", Adb);
+                W("apk", ApkPath);
+                W("gpu_hot", GpuHot.ToString());
+                W("gpu_cool", GpuCool.ToString());
+                W("speaker_virtual", SpeakerVirtual ? "1" : "0");
+                File.WriteAllText(SettingsFile, sb.ToString());
             }
             catch { }
         }
@@ -150,7 +223,7 @@ namespace PhoneGP.Core
         {
             Running = true;
             Cfg.AppDir = AppDomain.CurrentDomain.BaseDirectory.TrimEnd('\\');
-            Cfg.LoadSettings();
+            if (!Cfg.FromArgs && !Cfg.SettingsLoaded) Cfg.LoadSettings();
             if (Cfg.Ffmpeg == null) Cfg.Ffmpeg = FindTool("ffmpeg.exe", "ffmpeg");
             if (Cfg.Adb == null) Cfg.Adb = FindTool("adb.exe", "adb");
             if (Cfg.Native && Cfg.NativeExe == null)
@@ -182,14 +255,54 @@ namespace PhoneGP.Core
             {
                 if (Cfg.Apk != null && File.Exists(Cfg.Apk))
                 {
-                    Say("安装 APK: " + Cfg.Apk);
-                    Say(Adb.RunDev(Cfg.Adb, "install -r -t \"" + Cfg.Apk + "\""));
-                    Adb.RunDev(Cfg.Adb, "shell pm enable --user 0 " + Cfg.Package);
+                    string devState;
+                    if (!Adb.EnsureDevice(Cfg.Adb, out devState))
+                    {
+                        Say("跳过安装 APK：设备未连接（" + devState + "）");
+                    }
+                    else
+                    {
+                        Say("安装 APK: " + Cfg.Apk);
+                        // adb install 在这台机器/无线链路上会整段挂起；改成 push + pm install，并给足超时
+                        string remote = "/data/local/tmp/phonegp_install.apk";
+                        string push = Adb.RunDev(Cfg.Adb, "push \"" + Cfg.Apk + "\" " + remote, 120000);
+                        Say("  push: " + (push.Length > 0 ? push.Replace("\r", " ").Replace("\n", " ") : "无输出"));
+                        string ins = Adb.RunDev(Cfg.Adb, "shell pm install -r -t " + remote, 180000);
+                        Say("  install: " + (ins.Length > 0 ? ins.Trim() : "无输出"));
+                        Adb.RunDev(Cfg.Adb, "shell pm enable --user 0 " + Cfg.Package);
+                    }
                 }
                 SetupReverse();
             }
 
+            // 先清掉上次被强杀/异常退出留下的虚拟屏（叠了好几块的也一起收掉）
+            if (Cfg.VdMode == "never" || DisplaySetup.VirtualMonitorDevices() > 1)
+            {
+                string cl = DisplaySetup.CleanupStale();
+                if (!cl.StartsWith("没有")) Say("显示器 : " + cl);
+            }
+
+            // 虚拟显示器策略：always = 不管有没有物理显示器都接一块；auto = 只在没有物理显示器时接；never = 不接
+            if (Cfg.VdMode == "always")
+            {
+                if (DisplaySetup.HasMonitorDevice())
+                    Say("显示器 : 已有物理显示器，按设置仍接一块虚拟屏（虚拟显示器 = 总是创建）");
+                else
+                    Say("显示器 : 没检测到显示器，按设置接一块虚拟屏…");
+                Say("显示器 : " + DisplaySetup.Ensure(12000, true));
+            }
+            else if (Cfg.VdMode == "auto" && !DisplaySetup.HasMonitorDevice())
+            {
+                Say("显示器 : 没检测到显示器，尝试接入虚拟显示器…");
+                Say("显示器 : " + DisplaySetup.Ensure(12000));
+            }
             Screen screen = Screen.PrimaryScreen;
+            if (screen == null)
+            {
+                Say("显示器 : 仍然没有可用显示器，无法采集。插上显示器，或在 GameViewer / usbmmidd 里开一块虚拟屏再开始。");
+                Running = false;
+                return;
+            }
             Say("采集   : 0,0 " + screen.Bounds.Width + "x" + screen.Bounds.Height);
             Say("输出   : " + Cfg.OutW + "x" + Cfg.OutH + " @ " + Cfg.Fps + "fps");
             if (Cfg.Audio) Say("音频   : WASAPI 回环 → 裸 PCM 48k 立体声");
@@ -205,6 +318,7 @@ namespace PhoneGP.Core
             catch { }
 
             relay = new NalRelay(Cfg.PipeName, Cfg.Native);
+            Program2.Relay = relay;
             relay.Start();
             server = new VideoServer(Cfg.Port, relay);
             server.Start();
@@ -230,7 +344,7 @@ namespace PhoneGP.Core
 
             if (Cfg.AutoEnc)
             {
-                Say("兜底   : 独显 3D 占用 ≥" + Cfg.GpuHot + "% 自动切 CPU 编码，回落到 ≤" + Cfg.GpuCool + "% 再切回");
+                Say("兜底   : 出帧率掉到目标值 55% 以下自动降档（GPU→QSV→CPU），恢复后再切回硬编");
                 supThread = new Thread(delegate() { EncSupervisor(runner); });
                 supThread.IsBackground = true;
                 supThread.Name = "encsup";
@@ -256,37 +370,54 @@ namespace PhoneGP.Core
             Thread.Sleep(200);
         }
 
-        // 独显占用过高就把编码挪到 CPU，回落了再切回硬编
+        // 按"真实出帧率"兜底，而不是按独显 3D 占用（AMF 编码本身也会被算进 GPU 占用，按占用判断会误切到 CPU）
         static void EncSupervisor(FfmpegRunner runner)
         {
-            int hot = 0, cool = 0, tick = 0;
+            int lastFrames = relay.FrameCount;
+            DateTime last = DateTime.UtcNow;
+            DateTime warm = DateTime.UtcNow;
+            int lowTicks = 0, okTicks = 0;
+
             while (supRun && Running)
             {
-                Thread.Sleep(2000);
-                double gpu = GpuMonitor.Read();
-                if (gpu < 0) { if (tick++ % 5 == 0) Say("GPU 占用读不到（性能计数器不可用），只按帧率兜底"); continue; }
-                if (tick++ % 10 == 0) Say("GPU 3D 占用 " + (int)gpu + "%" + (runner.CpuMode ? "（当前 CPU 编码）" : ""));
-                if (!runner.CpuMode)
+                Thread.Sleep(1500);
+                int frames = relay.FrameCount;
+                DateTime now = DateTime.UtcNow;
+                double sec = (now - last).TotalSeconds;
+                last = now;
+                if (sec < 0.5) continue;
+                int fps = (int)Math.Round((frames - lastFrames) / sec);
+                lastFrames = frames;
+                if ((now - warm).TotalSeconds < 6) continue;     // 启动抖动期不管
+
+                int target = Cfg.Fps;
+                if (fps < target * 55 / 100)
                 {
-                    if (gpu >= Cfg.GpuHot)
+                    lowTicks++;
+                    okTicks = 0;
+                    if (lowTicks >= 3)
                     {
-                        if (++hot >= 3)
+                        lowTicks = 0;
+                        int next = runner.Mode == 0 ? (FfmpegRunner.QsvOk ? 1 : 2)
+                                 : runner.Mode == 1 ? 2 : -1;
+                        if (next >= 0)
                         {
-                            hot = 0;
-                            int target = (Cfg.IgpuAvailable && Cfg.PreferIgpu) ? 1 : 2;
-                            Say("独显 3D 占用 " + (int)gpu + "% → 切" + (target == 1 ? "核显 QSV" : " CPU 编码"));
-                            runner.SwitchTo(target);
+                            Say("出帧 " + fps + "/" + target + " 不够 → 换" + (next == 1 ? "核显 QSV" : " CPU") + " 编码");
+                            runner.SwitchTo(next);
+                            warm = DateTime.UtcNow;
                         }
                     }
-                    else hot = 0;
                 }
                 else
                 {
-                    if (gpu <= Cfg.GpuCool)
+                    lowTicks = 0;
+                    if (++okTicks >= 40 && runner.Mode != 0 && FfmpegRunner.AmfOk)
                     {
-                        if (++cool >= 150) { cool = 0; Say("独显 3D 占用 " + (int)gpu + "% → 切回 GPU 编码"); runner.SwitchTo(0); }
+                        okTicks = 0;
+                        Say("出帧稳定 " + fps + "/" + target + " → 切回 GPU 硬编");
+                        runner.SwitchTo(0);
+                        warm = DateTime.UtcNow;
                     }
-                    else cool = 0;
                 }
             }
         }
@@ -297,6 +428,7 @@ namespace PhoneGP.Core
             int lastFrames = 0;
             int noClientTicks = 0;
             int adbTicks = 0;
+            bool vdTried = false;
             DateTime last = DateTime.UtcNow;
             Thread.Sleep(1200);
 
@@ -348,6 +480,24 @@ namespace PhoneGP.Core
                     relay.Status + "  丢帧 " + server.DroppedCount + "  " + kbps + "kbps" +
                     (hub != null ? "  ♪ " + hub.Kbps + "kbps" : "") + latTxt);
 
+                // 手机连上了但机器上没有显示器（headless）→ 这时候才接虚拟显示器，接上后重绑采集
+                if (Cfg.VdMode != "never" && !vdTried && server.ClientCount > 0 && DisplaySetup.MonitorCount() == 0)
+                {
+                    vdTried = true;
+                    Say("显示器 : 手机已连接但一块屏都看不到，尝试接入虚拟显示器…");
+                    string vdMsg = DisplaySetup.Ensure(15000, Cfg.VdMode == "always");
+                    Say("显示器 : " + vdMsg);
+                    if (DisplaySetup.MonitorCount() > 0)
+                    {
+                        Screen ns = Screen.PrimaryScreen;
+                        if (ns != null && runner != null)
+                        {
+                            Say("采集   : 重新绑定到 0,0 " + ns.Bounds.Width + "x" + ns.Bounds.Height);
+                            runner.Restart(ns);
+                        }
+                    }
+                }
+
                 // adb 掉线/USB 抽风时自动重启 adb 服务并补 reverse；没客户端时也顺手补
                 if (!Cfg.NoAdb)
                 {
@@ -367,12 +517,19 @@ namespace PhoneGP.Core
                     else noClientTicks = 0;
                 }
 
-                // 看门狗：进程活着但长时间没出帧 → 重启采集
-                if (relay.StalledSeconds > 4.0)
+                // 看门狗：手机在看、管道却 3 秒没出帧 → 编码器大概率挂了（AMF 会话丢失 / 独占全屏切走 / 进程崩了）
+                // 重启它；连续多次没画面会逐级降级（原生 → ffmpeg AMF → CPU）
+                if (server.ClientCount > 0 && relay.StalledSeconds > 5.0 && runner != null)
                 {
-                    Say("[画面停了 " + relay.StalledSeconds.ToString("F1") + " 秒，重启采集]");
-                    relay.ResetStream();
-                    runner.Restart(Screen.PrimaryScreen);
+                    runner.Kick("管道 " + relay.StalledSeconds.ToString("F1") + " 秒没有新帧");
+                }
+                else if (runner != null && runner.VideoDead)
+                {
+                    runner.Kick("编码器进程不在了");
+                }
+                else if (runner != null && relay.StalledSeconds < 1.0)
+                {
+                    runner.MarkHealthy();
                 }
                 runner.EnsureAudio();
             }
@@ -464,6 +621,7 @@ namespace PhoneGP.Core
 
         static void ParseArgs(string[] args)
         {
+            Cfg.FromArgs = true;
             for (int i = 0; i < args.Length; i++)
             {
                 string a = args[i];
@@ -538,21 +696,118 @@ namespace PhoneGP.Core
         WasapiLoopback _cap;
         volatile bool _run = true;
         readonly object _lock = new object();
-        public volatile int Mode = 0;   // 0=GPU硬编 1=核显QSV 2=CPU libx264
+        public volatile int Mode = 0;   // 0=GPU硬编 1=核显QSV 2=CPU
         public bool CpuMode { get { return Mode != 0; } }
+        public volatile string SrcKind = "ddagrab";   // 抓屏源：ddagrab（桌面复制）/ gdigrab（GDI，核显或无头时兜底）
+        bool _amd = true;
 
-        public FfmpegRunner(Screen screen) { _screen = screen; }
+        // 编码器真实可用性（不是猜的：拿 ffmpeg 编 6 帧看返回码）
+        public static bool AmfOk, QsvOk;
+        static bool _probed;
+        static readonly object _probeLock = new object();
+
+        public static void ProbeEncoders()
+        {
+            lock (_probeLock)
+            {
+                if (_probed) return;
+                _probed = true;
+                AmfOk = ProbeEnc("hevc_amf");
+                QsvOk = ProbeEnc("hevc_qsv");
+            }
+        }
+
+        static bool ProbeEnc(string enc)
+        {
+            try
+            {
+                if (Cfg.Ffmpeg == null) return false;
+                var psi = new ProcessStartInfo(Cfg.Ffmpeg,
+                    "-hide_banner -loglevel error -f lavfi -i color=c=black:s=256x144:r=30:d=0.2 -c:v " + enc + " -f null -")
+                {
+                    UseShellExecute = false, CreateNoWindow = true,
+                    RedirectStandardError = true, RedirectStandardOutput = true
+                };
+                using (var p = Process.Start(psi))
+                {
+                    p.StandardError.ReadToEnd();
+                    p.WaitForExit(8000);
+                    return p.HasExited && p.ExitCode == 0;
+                }
+            }
+            catch { return false; }
+        }
+
+        public FfmpegRunner(Screen screen)
+        {
+            _screen = screen;
+            try
+            {
+                _amd = false;
+                foreach (var a in HardwareProbe.Adapters) if (a.IsAmd) { _amd = true; break; }
+            }
+            catch { _amd = true; }
+        }
+
+        /// <summary>抓一帧 ddagrab，看是不是全黑（核显/没有真实输出的机器上 ddagrab 会返回黑屏）。</summary>
+        string DetectSource()
+        {
+            try
+            {
+                if (Cfg.Ffmpeg == null) return "ddagrab";
+                var psi = new ProcessStartInfo(Cfg.Ffmpeg,
+                    "-hide_banner -loglevel error -f lavfi -i \"ddagrab=0:framerate=30\" -frames:v 1 " +
+                    "-vf \"hwdownload,format=bgra,scale=32:18,format=gray\" -f rawvideo pipe:1")
+                {
+                    UseShellExecute = false, CreateNoWindow = true,
+                    RedirectStandardOutput = true, RedirectStandardError = true
+                };
+                using (var p = Process.Start(psi))
+                {
+                    var buf = new byte[576];
+                    int read = 0;
+                    var l = new Thread(delegate ()
+                    {
+                        try { while (p.StandardError.ReadLine() != null) { } } catch { }
+                    });
+                    l.IsBackground = true; l.Start();
+                    while (read < 576)
+                    {
+                        int n = p.StandardOutput.BaseStream.Read(buf, read, 576 - read);
+                        if (n <= 0) break;
+                        read += n;
+                    }
+                    try { p.WaitForExit(8000); } catch { }
+                    if (read < 576) return "ddagrab";
+                    long sum = 0;
+                    for (int i = 0; i < 576; i++) sum += buf[i];
+                    double avg = sum / 576.0;
+                    return avg < 3.0 ? "gdigrab" : "ddagrab";
+                }
+            }
+            catch { return "ddagrab"; }
+        }
 
         public void Start()
         {
-            Mode = Cfg.ForceCpu ? 2 : 0;
+            SrcKind = DetectSource();
+            if (SrcKind == "gdigrab")
+                Say("采集源 : ddagrab 抓到全黑（核显/无头机器常见）→ 自动改用 GDI 抓屏兜底");
+            if (Cfg.ForceCpu) Mode = 2;
+            else { ProbeEncoders(); if (AmfOk) Mode = 0; else if (QsvOk) Mode = 1; else Mode = 2; }
+            if (Mode == 2) CpuCodecFallback();
+            Say("编码能力: AMF=" + (AmfOk ? "可用" : "不可用") + " QSV=" + (QsvOk ? "可用" : "不可用")
+                + " → " + (Mode == 0 ? "GPU 硬编" : Mode == 1 ? "核显 QSV" : "CPU 软编（已降为 H.264）"));
             Video();
             if (Cfg.Audio) Audio();
         }
 
-        /// <summary>热切换编码器：0=GPU硬编 1=核显QSV 2=CPU libx264。</summary>
+        /// <summary>热切换编码器：0=GPU硬编 1=核显QSV 2=CPU。</summary>
         public void SwitchTo(int mode)
         {
+            if (mode == 0 && !AmfOk) mode = QsvOk ? 1 : 2;
+            if (mode == 1 && !QsvOk) mode = AmfOk ? 0 : 2;
+            if (mode == 2) CpuCodecFallback();
             if (Mode == mode) return;
             lock (_lock)
             {
@@ -568,30 +823,68 @@ namespace PhoneGP.Core
             }
         }
 
+        /// <summary>退到 CPU 时把编码格式降成 H.264，否则 4 核跑 1080p60 x265 会拖死整机。</summary>
+        void CpuCodecFallback()
+        {
+            if (Cfg.Codec == "hevc")
+            {
+                Cfg.Codec = "h264";
+                Say("编码   : CPU 软编下 H.265 带不动 1080p60 → 本次改用 H.264");
+            }
+        }
+
+        /// <summary>抓屏输入段：桌面复制（ddagrab）或 GDI 抓屏（无真实输出时兜底）。</summary>
+        string SrcArgs(Screen s)
+        {
+            if (SrcKind == "gdigrab")
+            {
+                var b = s == null ? Screen.PrimaryScreen.Bounds : s.Bounds;
+                return "-f gdigrab -framerate " + Cfg.Fps
+                     + " -offset_x " + b.X + " -offset_y " + b.Y + " -video_size " + b.Width + "x" + b.Height
+                     + " -draw_mouse " + (Cfg.DrawMouse ? "1" : "0") + " -i desktop";
+            }
+            return "-f lavfi -i ddagrab=0:framerate=" + Cfg.Fps + ":draw_mouse=" + (Cfg.DrawMouse ? "1" : "0");
+        }
+
+        /// <summary>颜色转换段：ddagrab 是 D3D11 帧要先 hwdownload；gdigrab 已经是内存帧。</summary>
+        string VfArgs(bool nv12)
+        {
+            if (SrcKind == "gdigrab") return nv12 ? "-vf \"format=nv12\"" : "";
+            return nv12 ? "-vf \"hwdownload,format=bgra,format=nv12\"" : "-vf \"hwdownload,format=bgra\"";
+        }
+
         string QsvArgs(Screen s)
         {
+            bool hevc = Cfg.Codec == "hevc";
             StringBuilder sb = new StringBuilder();
             sb.Append("-hide_banner -loglevel warning -nostats -nostdin ");
-            sb.Append("-f lavfi -i ddagrab=0:framerate=" + Cfg.Fps + ":draw_mouse=" + (Cfg.DrawMouse ? "1" : "0"));
-            sb.Append(" -vf \"hwdownload,format=bgra,format=nv12\"");
-            sb.Append(" -c:v h264_qsv -preset veryfast -look_ahead 0 -async_depth 1 -global_quality " + Cfg.Qp);
+            sb.Append(SrcArgs(s));
+            sb.Append(" ");
+            sb.Append(VfArgs(true));
+            sb.Append(" -c:v " + (hevc ? "hevc_qsv" : "h264_qsv") + " -preset veryfast -async_depth 1 -global_quality " + Cfg.Qp);
             sb.Append(" -g " + (Cfg.Fps * 3));
             sb.Append(" -pix_fmt nv12");
-            sb.Append(" -f h264 -y");
+            sb.Append(" -bsf:v " + (hevc ? "hevc_metadata=aud=insert" : "h264_metadata=aud=insert"));
+            sb.Append(" -f " + (hevc ? "hevc" : "h264") + " -y");
             sb.Append(" \\\\.\\pipe\\" + Cfg.PipeName);
             return sb.ToString();
         }
 
         string CpuArgs(Screen s)
         {
+            // CPU 软编固定用 H.264 ultrafast：同样 4 核，x264 比 x265 快 2~3 倍，
+            // i5-6500 上 1080p60 x265 会把整机 CPU 吃满（表现为全局莫名卡顿）
+            bool hevc = false;
             StringBuilder sb = new StringBuilder();
             sb.Append("-hide_banner -loglevel warning -nostats -nostdin ");
-            sb.Append("-f lavfi -i ddagrab=0:framerate=" + Cfg.Fps + ":draw_mouse=" + (Cfg.DrawMouse ? "1" : "0"));
-            sb.Append(" -vf \"hwdownload,format=bgra\"");
-            sb.Append(" -c:v libx264 -preset ultrafast -tune zerolatency -threads 3");
-            sb.Append(" -qp " + Cfg.Qp + " -g " + (Cfg.Fps * 2));
+            sb.Append(SrcArgs(s));
+            sb.Append(" ");
+            sb.Append(VfArgs(false));
+            sb.Append(" -c:v libx264 -preset ultrafast -tune zerolatency -threads 4 -qp " + Cfg.Qp);
+            sb.Append(" -g " + (Cfg.Fps * 2));
             sb.Append(" -pix_fmt yuv420p");
-            sb.Append(" -f h264 -y");
+            sb.Append(" -bsf:v " + (hevc ? "hevc_metadata=aud=insert" : "h264_metadata=aud=insert"));
+            sb.Append(" -f " + (hevc ? "hevc" : "h264") + " -y");
             sb.Append(" \\\\.\\pipe\\" + Cfg.PipeName);
             return sb.ToString();
         }
@@ -601,13 +894,15 @@ namespace PhoneGP.Core
             string enc = Cfg.Codec == "hevc" ? "hevc_amf" : "h264_amf";
             StringBuilder sb = new StringBuilder();
             sb.Append("-hide_banner -loglevel warning -nostats -nostdin ");
-            sb.Append("-f lavfi -i ddagrab=0:framerate=" + Cfg.Fps + ":draw_mouse=" + (Cfg.DrawMouse ? "1" : "0"));
-            sb.Append(" -vf \"hwdownload,format=bgra,format=nv12\"");
+            sb.Append(SrcArgs(s));
+            sb.Append(" ");
+            sb.Append(VfArgs(true));
             sb.Append(" -c:v " + enc);
             sb.Append(" -usage ultralowlatency -quality balanced -vbaq 1");
             sb.Append(" -rc cqp -qp_i " + Cfg.Qp + " -qp_p " + Cfg.QpP);
             sb.Append(" -g " + Cfg.Fps);
             sb.Append(" -pix_fmt nv12");
+            sb.Append(" -bsf:v " + (Cfg.Codec == "hevc" ? "hevc_metadata=aud=insert" : "h264_metadata=aud=insert"));
             sb.Append(" -f " + (Cfg.Codec == "hevc" ? "hevc" : "h264") + " -y");
             sb.Append(" \\\\.\\pipe\\" + Cfg.PipeName);
             return sb.ToString();
@@ -621,8 +916,9 @@ namespace PhoneGP.Core
             {
                 try
                 {
-                    if (mode == 0 && Cfg.Native && Cfg.NativeExe != null)
+                    if (mode == 0 && Cfg.Native && Cfg.NativeExe != null && SrcKind != "gdigrab" && AmfOk)
                     {
+                        if (Program2.Relay != null) Program2.Relay.Native = true;    // PGEncoder：长度前缀分帧
                         string nargs = "--pipe \"" + Cfg.PipeName + "\" --fps " + Cfg.Fps + " --qp " + Cfg.Qp + " --qpp " + Cfg.QpP
                                      + (Cfg.Codec == "hevc" ? " --hevc" : "");
                         ProcessStartInfo npsi = new ProcessStartInfo(Cfg.NativeExe, nargs);
@@ -640,6 +936,7 @@ namespace PhoneGP.Core
                     }
 
                     ProcessStartInfo psi = new ProcessStartInfo(Cfg.Ffmpeg, mode == 2 ? CpuArgs(_screen) : mode == 1 ? QsvArgs(_screen) : VideoArgs(_screen));
+                    if (Program2.Relay != null) Program2.Relay.Native = false;   // ffmpeg：连续 Annex-B，按 AUD 切帧
                     psi.UseShellExecute = false;
                     psi.CreateNoWindow = true;
                     psi.RedirectStandardError = true;
@@ -795,6 +1092,68 @@ namespace PhoneGP.Core
             }
         }
 
+        int _kicks;
+        DateTime _lastKick = DateTime.MinValue;
+
+        /// <summary>出帧恢复了就把失败计数清零，避免偶发抖动累积成降级。</summary>
+        public void MarkHealthy()
+        {
+            if (_kicks != 0 && DateTime.UtcNow - _lastKick > TimeSpan.FromSeconds(10)) _kicks = 0;
+        }
+
+        /// <summary>编码器进程已经不在（崩了/被杀）——没人看的时候也要拉起来，别等手机连上才发现没画面。</summary>
+        public bool VideoDead
+        {
+            get
+            {
+                try { return _video == null || _video.HasExited; }
+                catch { return true; }
+            }
+        }
+
+        /// <summary>编码器没输出（进程崩了 / AMF 会话丢了 / 独占全屏切走导致 DXGI 断流）：重启，必要时降级。</summary>
+        public void Kick(string why)
+        {
+            if (DateTime.UtcNow - _lastKick < TimeSpan.FromSeconds(4)) return;
+            _lastKick = DateTime.UtcNow;
+            _kicks++;
+
+            string extra = "";
+            try
+            {
+                if (_video != null && _video.HasExited) extra = "（编码器已退出 code=" + _video.ExitCode + "）";
+            }
+            catch { }
+
+            if (_kicks >= 6 && Mode != 2)
+            {
+                Say("采集   : " + why + extra + " → 连续没画面，降级到 CPU 编码");
+                SwitchTo(2);
+                try { if (Program2.Relay != null) Program2.Relay.ResetStream(); } catch { }
+                return;
+            }
+            if (_kicks >= 3 && Mode == 0 && Cfg.Native)
+            {
+                Cfg.Native = false;   // 原生编码器反复无输出，换 ffmpeg 的 AMF 硬编
+                Say("采集   : " + why + extra + " → 原生编码器反复没输出，改用 ffmpeg "
+                    + (Cfg.Codec == "hevc" ? "hevc_amf" : "h264_amf"));
+            }
+            else
+            {
+                Say("采集   : " + why + extra + "，重启编码器（第 " + _kicks + " 次）");
+            }
+
+            lock (_lock)
+            {
+                try { if (_video != null && !_video.HasExited) _video.Kill(); } catch { }
+                try { if (_video != null) _video.Dispose(); } catch { }
+                _video = null;
+            }
+            try { if (Program2.Relay != null) Program2.Relay.ResetStream(); } catch { }
+            Thread.Sleep(150);
+            VideoCore(Mode);
+        }
+
         public void Stop()
         {
             _run = false;
@@ -811,7 +1170,7 @@ namespace PhoneGP.Core
     internal class NalRelay
     {
         readonly string _pipeName;
-        readonly bool _native;
+        public volatile bool Native;    // 编码器写的是不是 [4B 长度][AU]（PGEncoder）；ffmpeg 是连续 Annex-B
         NamedPipeServerStream _pipe;
         Thread _thread;
         volatile bool _run = true;
@@ -829,7 +1188,7 @@ namespace PhoneGP.Core
             get { return (DateTime.UtcNow - _lastFrame).TotalSeconds; }
         }
 
-        public NalRelay(string pipeName, bool native = false) { _pipeName = pipeName; _native = native; }
+        public NalRelay(string pipeName, bool native = false) { _pipeName = pipeName; Native = native; }
 
         public void Start()
         {
@@ -858,7 +1217,7 @@ namespace PhoneGP.Core
                     // 原生编码器用字节模式 + [4B 长度][AU] 显式分帧
                     using (NamedPipeServerStream ps = new NamedPipeServerStream(
                         _pipeName, PipeDirection.In, 1,
-                        _native ? PipeTransmissionMode.Byte : PipeTransmissionMode.Message, PipeOptions.None))
+                        PipeTransmissionMode.Byte, PipeOptions.None))
                     {
                         _pipe = ps;
                         Status = "等待手机";
@@ -871,7 +1230,7 @@ namespace PhoneGP.Core
                         {
                             int n = ps.Read(chunk, 0, chunk.Length);
                             if (n <= 0) break;
-                            if (_native) FeedNative(chunk, n);
+                            if (Native) FeedNative(chunk, n);
                             else Feed(chunk, n);
                         }
                     }
@@ -899,10 +1258,9 @@ namespace PhoneGP.Core
                 int first = FindStartCode(_buf, 0, _len);
                 if (first < 0) { _len = 0; return; }
 
-                int nalType = _buf[first + 3] & 0x1F;
-                int scanFrom = first + 3;
-
-                int aud2 = FindNalType(_buf, scanFrom, _len, 9);
+                int audType = Cfg.Codec == "hevc" ? 35 : 9;         // HEVC 的 AUD 是 35，H.264 是 9
+                bool firstIsAud = NalTypeIs(_buf, first, _len, audType);
+                int aud2 = FindNalType(_buf, first + 3, _len, audType);
                 if (aud2 > first)
                 {
                     Emit(_buf, first, aud2 - first);
@@ -912,14 +1270,23 @@ namespace PhoneGP.Core
                     continue;
                 }
 
-                // 没有第二个 AUD：短包说明这一帧写完了
-                if (n < 32768 && _len > first)
+                // 有 AUD 的流：等下一个 AUD 到了再切（+1 帧延迟，但绝不会切碎）
+                // 完全没有 AUD 的流（老编码器）才按“缓冲区写满”的老办法兜底
+                if (!firstIsAud && _len - first > 200000)
                 {
                     Emit(_buf, first, _len - first);
                     _len = 0;
                 }
                 return;
             }
+        }
+
+        static bool NalTypeIs(byte[] b, int startCode, int len, int type)
+        {
+            int hdr = startCode + ((b[startCode + 2] == 1) ? 3 : 4);
+            if (hdr >= len) return false;
+            int t = Cfg.Codec == "hevc" ? ((b[hdr] >> 1) & 0x3F) : (b[hdr] & 0x1F);
+            return t == type;
         }
 
         // 原生编码器分帧：[4B BE 长度][Annex-B 访问单元]
@@ -966,7 +1333,8 @@ namespace PhoneGP.Core
                 if (sc < 0) return -1;
                 int hdr = sc + ((b[sc + 2] == 1) ? 3 : 4);
                 if (hdr >= len) return -1;
-                if ((b[hdr] & 0x1F) == type) return sc;
+                int t = Cfg.Codec == "hevc" ? ((b[hdr] >> 1) & 0x3F) : (b[hdr] & 0x1F);
+                if (t == type) return sc;
                 i = hdr + 1;
             }
             return -1;
@@ -1071,6 +1439,7 @@ namespace PhoneGP.Core
     internal static class Program2
     {
         public static VideoServer Server;
+        public static NalRelay Relay;
     }
 
     // ==================== 视频 TCP 服务 ====================
@@ -1098,6 +1467,10 @@ namespace PhoneGP.Core
                 _accept.IsBackground = true;
                 _accept.Name = "videoserver";
                 _accept.Start();
+                var reap = new Thread(ReapLoop);
+                reap.IsBackground = true;
+                reap.Name = "vclient-reaper";
+                reap.Start();
                 Say("视频   : 端口 " + _port + " 已监听");
             }
             catch (Exception ex) { Say("视频端口开不起来: " + ex.Message); }
@@ -1114,13 +1487,30 @@ namespace PhoneGP.Core
                 VideoClient vc = new VideoClient(this, c);
                 lock (_lock) { _clients.Add(vc); ClientCount = _clients.Count; }
                 Say("[" + DateTime.Now.ToString("HH:mm:ss") + "] 手机已连上");
-                vc.Start();
+                try { vc.Start(); }
+                catch (Exception ex) { Say("[" + DateTime.Now.ToString("HH:mm:ss") + "] 连上即断: " + ex.Message); vc.Alive = false; Remove(vc); try { c.Close(); } catch { } }
+            }
+        }
+
+        /// <summary>清掉假死的客户端：插拔/断网时 TCP 写入可能长时间不报错，计数就只增不减。</summary>
+        void ReapLoop()
+        {
+            while (_run)
+            {
+                Thread.Sleep(3000);
+                VideoClient[] arr;
+                lock (_lock) { arr = _clients.ToArray(); }
+                foreach (VideoClient vc in arr)
+                {
+                    bool dead = !vc.Alive
+                        || (Environment.TickCount64 - vc.LastMs) > 8000;   // 8 秒没写成功一帧 = 死了
+                    if (dead) Remove(vc);
+                }
             }
         }
 
         public void Broadcast(byte[] frame)
-        {
-            VideoClient[] arr;
+        {            VideoClient[] arr;
             lock (_lock) { arr = _clients.ToArray(); }
             for (int i = 0; i < arr.Length; i++) arr[i].Push(frame);
         }
@@ -1181,10 +1571,16 @@ namespace PhoneGP.Core
 
         public VideoClient(VideoServer owner, TcpClient c) { _owner = owner; _c = c; }
 
+        public long LastMs;          // 最近一次写成功的时刻（强杀手机端时靠它判死）
+        public volatile bool Alive = true;
+
         public void Start()
         {
             _c.NoDelay = true;
+            try { _c.SendTimeout = 5000; } catch { }
             _ns = _c.GetStream();
+            try { _ns.WriteTimeout = 5000; } catch { }
+            LastMs = Environment.TickCount64;
             SendHeader();
             _t = new Thread(Loop);
             _t.IsBackground = true;
@@ -1266,9 +1662,11 @@ namespace PhoneGP.Core
 
                     _ns.Write(frame, 0, frame.Length);
                     _owner.AddSent(frame.Length + 12);
+                    LastMs = Environment.TickCount64;
                 }
             }
             catch { }
+            Alive = false;
             try { _c.Close(); } catch { }
             _owner.Remove(this);
         }
@@ -1912,13 +2310,26 @@ namespace PhoneGP.Core
         [DllImport("user32.dll", SetLastError = true)]
         static extern uint SendInput(uint n, INPUT[] p, int cb);
 
+        [DllImport("user32.dll")]
+        static extern uint MapVirtualKey(uint code, uint mapType);
+
         readonly HashSet<int> _keysDown = new HashSet<int>();
+        readonly Dictionary<int, long> _keyDownAt = new Dictionary<int, long>();
+
+        const int MIN_HOLD_MS = 32;      // 太短的 down+up 会被按帧轮询的游戏整个漏掉
 
         void InjectKey(int code, int flags)
         {
             bool down = (flags & 1) != 0;
             bool uni = (flags & 2) != 0;
             bool ext = (flags & 4) != 0;
+
+            int kkey = code | (ext ? 0x10000 : 0);
+            if (!uni && !down && _keyDownAt.TryGetValue(kkey, out long t0))
+            {
+                long dt = Environment.TickCount64 - t0;
+                if (dt < MIN_HOLD_MS) { try { Thread.Sleep((int)(MIN_HOLD_MS - dt)); } catch { } }
+            }
 
             uint f = 0;
             if (!down) f |= 0x0002;          // KEYEVENTF_KEYUP
@@ -1928,20 +2339,24 @@ namespace PhoneGP.Core
             INPUT inp = new INPUT();
             inp.type = 1;                    // INPUT_KEYBOARD
             inp.ki.wVk = uni ? (ushort)0 : (ushort)code;
-            inp.ki.wScan = (ushort)code;     // unicode 时就放字符
+            // unicode 时放字符；否则放真实扫描码（ESC 等键 vk 与扫描码并不相等）
+            inp.ki.wScan = uni ? (ushort)(code & 0xFFFF) : (ushort)(MapVirtualKey((uint)code, 0) & 0xFF);
             inp.ki.dwFlags = f;
 
             try
             {
                 uint ret = SendInput(1, new INPUT[] { inp }, Marshal.SizeOf(typeof(INPUT)));
+                Diag.Key((down ? "down " : "up   ") + "vk=" + code + " sc=" + inp.ki.wScan
+                         + (ext ? " ext" : "") + (uni ? " uni" : "") + " ret=" + ret
+                         + (ret == 0 ? " err=" + Marshal.GetLastWin32Error() : ""));
                 if (ret == 0) Say("SendInput 失败 vk=" + code + " flags=" + flags + " err=" + Marshal.GetLastWin32Error());
             }
             catch (Exception ex) { Say("按键注入失败: " + ex.Message); }
 
             if (!uni)
             {
-                int k = code | (ext ? 0x10000 : 0);
-                if (down) _keysDown.Add(k); else _keysDown.Remove(k);
+                if (down) { _keysDown.Add(kkey); _keyDownAt[kkey] = Environment.TickCount64; }
+                else { _keysDown.Remove(kkey); _keyDownAt.Remove(kkey); }
             }
         }
 
@@ -2012,8 +2427,8 @@ namespace PhoneGP.Core
 
             if (type == P_KEY)
             {
-                // 手机发的是小端：[type][vkLo][vkHi][flags][0][0]
-                int vk = b[1] | (b[2] << 8);
+                // 手机发的是小端：[type][vkLo][vkHi][flags][0][0]，byte 是有符号的，必须 &0xFF
+                int vk = (b[1] & 0xFF) | ((b[2] & 0xFF) << 8);
                 if (Environment.GetEnvironmentVariable("PG_KEYS") == "1") Say("kb vk=" + vk + " f=" + b[3]);
                 InjectKey(vk, b[3]);
                 return;
@@ -2425,6 +2840,14 @@ namespace PhoneGP.Core
 
             string o = Run(adb, "devices", 4000);
             string usb = UsbSerial(o);
+            // 换线/切 USB 模式时设备会短暂消失（重新枚举），先多等两次再判定掉线，
+            // 否则一上来就 kill-server 会把 adb reverse 全清掉，手机端直接没画面
+            for (int i = 0; usb == null && i < 2; i++)
+            {
+                Thread.Sleep(900);
+                o = Run(adb, "devices", 4000);
+                usb = UsbSerial(o);
+            }
             if (Cfg.LinkMode != "wireless" && usb != null)
             {
                 CurrentSerial = usb;
@@ -2460,8 +2883,8 @@ namespace PhoneGP.Core
                 }
             }
 
-            // USB：掉线/服务卡死时重启 adb 服务再试
-            if ((DateTime.UtcNow - _lastRestart).TotalSeconds < 30)
+            // USB：掉线/服务卡死时重启 adb 服务再试（1 分钟内只重启一次，别反复把转发清空）
+            if ((DateTime.UtcNow - _lastRestart).TotalSeconds < 60)
             {
                 state = state.Length > 0 ? state : "无设备，等待重试";
                 return false;

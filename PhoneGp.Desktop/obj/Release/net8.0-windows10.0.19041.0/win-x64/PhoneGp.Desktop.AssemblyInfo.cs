@@ -13,7 +13,7 @@ using System.Reflection;
 [assembly: System.Reflection.AssemblyCompanyAttribute("PhoneGP.Desktop")]
 [assembly: System.Reflection.AssemblyConfigurationAttribute("Release")]
 [assembly: System.Reflection.AssemblyFileVersionAttribute("1.0.0.0")]
-[assembly: System.Reflection.AssemblyInformationalVersionAttribute("1.0.0+cee0e7b698d7ac133eed64b94dc36b04f8f3602c")]
+[assembly: System.Reflection.AssemblyInformationalVersionAttribute("1.0.0+5b51de7d9bfb00ca1372cb7e8adf1ad6269ec0d3")]
 [assembly: System.Reflection.AssemblyProductAttribute("PhoneGP.Desktop")]
 [assembly: System.Reflection.AssemblyTitleAttribute("PhoneGP.Desktop")]
 [assembly: System.Reflection.AssemblyVersionAttribute("1.0.0.0")]

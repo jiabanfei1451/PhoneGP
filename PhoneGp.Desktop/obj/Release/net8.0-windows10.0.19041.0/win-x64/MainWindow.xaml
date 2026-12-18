@@ -28,8 +28,8 @@
             <Border Grid.Column="1" CornerRadius="16" Background="#14FFFFFF" BorderBrush="#1AFFFFFF"
                     BorderThickness="1" Padding="14,7" VerticalAlignment="Center">
                 <StackPanel Orientation="Horizontal" Spacing="8">
-                    <Ellipse x:ConnectionId='54' x:Name="StatusDot" Width="9" Height="9" Fill="#666666" VerticalAlignment="Center" />
-                    <TextBlock x:ConnectionId='55' x:Name="StatusText" Text="未开始" FontSize="13" Foreground="#D9FFFFFF" VerticalAlignment="Center" />
+                    <Ellipse x:ConnectionId='58' x:Name="StatusDot" Width="9" Height="9" Fill="#666666" VerticalAlignment="Center" />
+                    <TextBlock x:ConnectionId='59' x:Name="StatusText" Text="未开始" FontSize="13" Foreground="#D9FFFFFF" VerticalAlignment="Center" />
                 </StackPanel>
             </Border>
         </Grid>
@@ -49,26 +49,47 @@
                     <Border CornerRadius="12" Background="#14FFFFFF" BorderBrush="#1AFFFFFF" BorderThickness="1" Padding="16">
                         <StackPanel Spacing="8">
                             <TextBlock Text="连接方式" FontSize="13" FontWeight="SemiBold" Foreground="#A6FFFFFF" />
-                            <ComboBox x:ConnectionId='49' x:Name="LinkModeBox" HorizontalAlignment="Stretch"                                    >
+                            <ComboBox x:ConnectionId='53' x:Name="LinkModeBox" HorizontalAlignment="Stretch"                                    >
                                 <ComboBoxItem Content="自动（USB 优先）" />
                                 <ComboBoxItem Content="USB 连接（数据线）" />
                                 <ComboBoxItem Content="无线连接（Wi-Fi 调试）" />
                             </ComboBox>
-                            <StackPanel x:ConnectionId='50' x:Name="WlanPanel" Spacing="8">
+                            <StackPanel x:ConnectionId='54' x:Name="WlanPanel" Spacing="8">
                                 <Grid ColumnSpacing="8">
                                     <Grid.ColumnDefinitions>
                                         <ColumnDefinition Width="*" />
                                         <ColumnDefinition Width="90" />
                                         <ColumnDefinition Width="Auto" />
                                     </Grid.ColumnDefinitions>
-                                    <TextBox x:ConnectionId='51' x:Name="WlanIpBox" FontSize="13" PlaceholderText="手机 IP，如 192.168.1.99" />
-                                    <TextBox x:ConnectionId='52' x:Name="WlanPortBox" Grid.Column="1" FontSize="13" PlaceholderText="端口" />
-                                    <Button x:ConnectionId='53' x:Name="WirelessBtn" Grid.Column="2" Content="连接无线"                       
+                                    <TextBox x:ConnectionId='55' x:Name="WlanIpBox" FontSize="13" PlaceholderText="手机 IP，如 192.168.1.99" />
+                                    <TextBox x:ConnectionId='56' x:Name="WlanPortBox" Grid.Column="1" FontSize="13" PlaceholderText="端口" />
+                                    <Button x:ConnectionId='57' x:Name="WirelessBtn" Grid.Column="2" Content="连接无线"                       
                                             FontSize="12" Padding="14,6" />
                                 </Grid>
                                 <TextBlock FontSize="11" Opacity="0.55" TextWrapping="Wrap"
                                            Text="IP 和端口在手机「无线调试」界面里看；改完端口点「连接无线」。开始投屏会自动复用这个地址。" />
                             </StackPanel>
+                        </StackPanel>
+                    </Border>
+
+                    <!-- 开机自启动（登录前） -->
+                    <Border CornerRadius="12" Background="#14FFFFFF" BorderBrush="#1AFFFFFF" BorderThickness="1" Padding="16">
+                        <StackPanel Spacing="8">
+                            <TextBlock Text="开机自启动" FontSize="13" FontWeight="SemiBold" Foreground="#A6FFFFFF" />
+                            <ToggleSwitch x:ConnectionId='49' x:Name="BootSwitch" Header="开机就启动（不用输密码，SYSTEM 计划任务）"
+                                          OffContent="关" OnContent="开"                        />
+                            <TextBlock x:ConnectionId='50' x:Name="BootHint" FontSize="11" Opacity="0.55" TextWrapping="Wrap"
+                                       Text="SYSTEM 级高优先级开机任务：开机 3 秒后就在后台跑，没人登录也先采登录界面（手机上能看能输密码），登录后自动换成用户桌面的投屏窗口。" />
+                            <StackPanel Orientation="Horizontal" Spacing="10" VerticalAlignment="Center">
+                                <TextBlock Text="虚拟显示器" FontSize="13" VerticalAlignment="Center" Foreground="#CCFFFFFF" />
+                                <ComboBox x:ConnectionId='52' x:Name="VdBox" Width="250"                              >
+                                    <ComboBoxItem Content="总是创建（默认）" />
+                                    <ComboBoxItem Content="不创建" />
+                                    <ComboBoxItem Content="只在没有物理显示器时创建" />
+                                </ComboBox>
+                            </StackPanel>
+                            <TextBlock x:ConnectionId='51' x:Name="VdHint" FontSize="11" Opacity="0.55" TextWrapping="Wrap"
+                                       Text="接上虚拟屏后桌面才有可抓的输出（核显/无头机器尤其需要）；软件退出时会把本程序接的虚拟屏自动删掉。核显输出全黑时会自动改用 GDI 抓屏兜底。" />
                         </StackPanel>
                     </Border>
 
